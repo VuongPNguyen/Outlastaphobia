@@ -1,5 +1,5 @@
 // Outlastaphobia - Museum Hub mockup generator.
-// Menu: Tools > Outlastaphobia > Build Museum Hub Mockup
+// Menu: Tools > Outlastaphobia > MuseumHub > Build Museum Hub Mockup / Rebake Museum Hub Lighting
 // Builds the museum from ProBuilder shapes into the CURRENTLY OPEN scene, under a single
 // "MuseumHub_Mockup" root object. Rebuilding replaces only that root object.
 // Generated assets (materials, textures, lighting settings) go in <scene folder>/<scene name>/,
@@ -63,7 +63,7 @@ namespace Outlastaphobia.EditorTools
         static Material mFloor, mInlay, mWall, mAccent, mWainscot, mTrim, mWood, mGold, mBrass, mCeiling,
             mSkylight, mLeather, mVelvet, mChrome, mFixture, mPad, mPlinth, mBronze, mBacking, mEmptyCanvas, mPlaceholderCanvas;
 
-        [MenuItem("Tools/Outlastaphobia/Build Museum Hub Mockup")]
+        [MenuItem("Tools/Outlastaphobia/MuseumHub/Build Museum Hub Mockup")]
         public static void Build()
         {
             if (EditorApplication.isPlaying)
@@ -742,7 +742,7 @@ namespace Outlastaphobia.EditorTools
             Lightmapping.lightingSettings = ls;
         }
 
-        [MenuItem("Tools/Outlastaphobia/Rebake Museum Hub Lighting")]
+        [MenuItem("Tools/Outlastaphobia/MuseumHub/Rebake Museum Hub Lighting")]
         public static void StartBake()
         {
             var scene = SceneManager.GetActiveScene();
