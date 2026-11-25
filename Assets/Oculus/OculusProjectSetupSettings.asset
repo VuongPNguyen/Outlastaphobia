@@ -13,8 +13,10 @@ MonoBehaviour:
   m_Name: OculusProjectSetupSettings
   m_EditorClassIdentifier: Oculus.VR.Editor::OVRProjectSetupSettings
   boolProperties:
-    keys: []
-    values: 
+    keys:
+    - Meta.XR.SDK.6ec9abd7e02283dc0ddb8fdd69cd52ca.MarkedAsFixed.Android
+    - Meta.XR.SDK.0bb6bcddc8af78803c3fd1e7a3a6dcd4.MarkedAsFixed.Android
+    values: 0101y
   intProperties:
     keys: []
     values: 
