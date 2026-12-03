@@ -46,20 +46,22 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         const float BollardZ = 3.4f;
         const float BollardHeight = 0.9f;
 
-        // Patrol route of the Sentinel, out in the plaza (all clear of buildings and of each other).
+        // Patrol route of the Sentinel's head: over the rooftops beyond the far end of the plaza, roughly in
+        // front of the player (210-330 m away). Only x and z matter: it rides on whatever roofs are below.
         static readonly Vector3[] PatrolPoints =
         {
-            new Vector3(-38f, 0f, 72f),
-            new Vector3(30f, 0f, 88f),
-            new Vector3(48f, 0f, 58f),
-            new Vector3(4f, 0f, 108f),
-            new Vector3(-50f, 0f, 96f),
+            new Vector3(-100f, 0f, 240f),
+            new Vector3(30f, 0f, 215f),
+            new Vector3(120f, 0f, 270f),
+            new Vector3(20f, 0f, 325f),
+            new Vector3(-130f, 0f, 300f),
         };
 
         // Sentinel model, in model units (scale 1). The level scales it to the player's height.
         const float SentinelBaseHeight = 1.78f;
         const float DefaultPlayerHeight = 1.75f;
-        const float PatrolMultiplier = 4f;
+        const float PatrolMultiplier = 130f;   // ~230 m: bigger than the buildings
+        const float FinalMultiplier = 150f;
 
         // Sky and sun: a cold, overcast dusk. The low sun sits behind the patrol area, so the giant is backlit.
         static readonly Vector3 SunDir = new Vector3(0.18f, 0.07f, 1f).normalized; // towards the sun
@@ -128,9 +130,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             Transform root = new GameObject(RootName).transform;
             SceneManager.MoveGameObjectToScene(root.gameObject, scene);
 
-            BuildCity(root);
+            CityHeightField cityHeights = BuildCity(root);
             StreetProps props = BuildStreetProps(root);
-            Sentinel sentinel = BuildSentinel(root);
+            Sentinel sentinel = BuildSentinel(root, cityHeights);
             BuildLighting(root);
             MegalophobiaLevel level = BuildLogic(root, sentinel, props);
             BuildAtmosphere(root, level, sentinel, props, clips);
@@ -174,11 +176,19 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
         // ------------------------------------------------------------------ city
 
-        static void BuildCity(Transform root)
+        // Rooftop heights, recorded while the buildings are generated (see AddBox).
+        static CityHeightField heightField;
+
+        static CityHeightField BuildCity(Transform root)
         {
             Transform city = Group("City", root);
 
+            // The Sentinel rests its head and hands on the rooftops: it looks their heights up here.
+            heightField = city.gameObject.AddComponent<CityHeightField>();
+            heightField.Allocate(new Vector2(-650f, -150f), new Vector2(650f, 850f), 10f);
             Mesh cityMesh = SaveMesh("CityBuildings", BuildCityMesh());
+            CityHeightField field = heightField;
+            heightField = null;
             var buildings = new GameObject("Buildings");
             buildings.transform.SetParent(city, false);
             buildings.AddComponent<MeshFilter>().sharedMesh = cityMesh;
@@ -194,6 +204,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             float plazaDepth = PlazaFarZ - PlazaNearZ + 4f;
             Quad("Plaza Paving", city, new Vector3(0f, 0f, (PlazaNearZ + PlazaFarZ) / 2f), Quaternion.Euler(90f, 0f, 0f),
                 new Vector2(PlazaHalfX * 2f + 24f, plazaDepth), mPaving, true);
+            return field;
         }
 
         /// <summary>All buildings as one mesh of boxes (no bottoms). Colour = wall tint, alpha = random seed.</summary>
@@ -277,6 +288,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             List<Vector3> vertices, List<Vector3> normals, List<Color32> colors, List<int> triangles)
         {
             Vector3 e = size / 2f;
+            if (heightField != null) heightField.AddBox(new Vector2(centre.x, centre.z), new Vector2(e.x, e.z), centre.y + e.y);
             AddFace(centre + new Vector3(e.x, 0, 0), Vector3.right, Vector3.forward * e.z, Vector3.up * e.y, color, vertices, normals, colors, triangles);
             AddFace(centre - new Vector3(e.x, 0, 0), Vector3.left, Vector3.back * e.z, Vector3.up * e.y, color, vertices, normals, colors, triangles);
             AddFace(centre + new Vector3(0, 0, e.z), Vector3.forward, Vector3.left * e.x, Vector3.up * e.y, color, vertices, normals, colors, triangles);
@@ -388,7 +400,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
         // ------------------------------------------------------------------ the Sentinel
 
-        static Sentinel BuildSentinel(Transform root)
+        static Sentinel BuildSentinel(Transform root, CityHeightField cityHeights)
         {
             Transform waypointGroup = Group("Sentinel Waypoints", root);
             var waypoints = new List<Transform>();
@@ -414,14 +426,15 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             var eyes = new List<Renderer>();
             foreach (float x in new[] { -0.17f, 0.17f })
             {
-                GameObject eye = Sphere(x < 0 ? "Eye_L" : "Eye_R", head, new Vector3(x, 0.05f, 0.37f), new Vector3(0.15f, 0.11f, 0.08f), mEye);
+                GameObject eye = Sphere(x < 0 ? "Eye_L" : "Eye_R", head, new Vector3(x, 0.05f, 0.41f), new Vector3(0.15f, 0.11f, 0.1f), mEye); // proud of the skull, so they always show
                 eyes.Add(eye.GetComponent<Renderer>());
-                Sphere(x < 0 ? "Pupil_L" : "Pupil_R", head, new Vector3(x, 0.05f, 0.41f), new Vector3(0.05f, 0.05f, 0.02f), mPupil);
+                Sphere(x < 0 ? "Pupil_L" : "Pupil_R", head, new Vector3(x, 0.05f, 0.465f), new Vector3(0.05f, 0.05f, 0.02f), mPupil);
             }
 
             // Hands float either side of the head, palms turned in and a little forward.
-            SentinelHand left = BuildHand("Hand_L", model, -1f, new Vector3(-0.78f, 0.45f, 0.32f), Quaternion.LookRotation(new Vector3(1f, 0f, 0.55f), Vector3.up));
-            SentinelHand right = BuildHand("Hand_R", model, 1f, new Vector3(0.78f, 0.45f, 0.32f), Quaternion.LookRotation(new Vector3(-1f, 0f, 0.55f), Vector3.up));
+            // Hands float beside the jaw, close to the face, so at this size they stay above most rooftops.
+            SentinelHand left = BuildHand("Hand_L", model, -1f, new Vector3(-0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(1f, 0f, 0.7f), Vector3.up));
+            SentinelHand right = BuildHand("Hand_R", model, 1f, new Vector3(0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(-1f, 0f, 0.7f), Vector3.up));
 
             var sentinel = sentinelGo.AddComponent<Sentinel>();
             sentinel.model = model;
@@ -432,6 +445,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             sentinel.waypoints = waypoints.ToArray();
             sentinel.baseHeight = SentinelBaseHeight;
             sentinel.patrolHeightMultiplier = PatrolMultiplier;
+            sentinel.finalHeightMultiplier = FinalMultiplier;
+            sentinel.city = cityHeights;
+            left.relaxedCurl = right.relaxedCurl = 0.04f; // hands rest nearly flat on the roofs
 
             t.position = PatrolPoints[0];
             t.rotation = Quaternion.LookRotation((PatrolPoints[1] - PatrolPoints[0]).normalized, Vector3.up);
@@ -507,7 +523,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             RenderSettings.ambientGroundColor = new Color(0.09f, 0.085f, 0.1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.0042f;
+            RenderSettings.fogDensity = 0.0032f; // the giant floats ~300 m away: hazy, but its silhouette must read
             RenderSettings.fogColor = FogColor;
 
             // A tiny flat cubemap for reflections, so nothing has to be baked.

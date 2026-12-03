@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Outlastaphobia.Megalophobia
 {
     /// <summary>
-    /// Listens to the Sentinel's steps and turns each one into: a deep thud from its position, a
+    /// Listens to the Sentinel's heavy thuds (a hand coming down) and turns each one into: a deep thud from its position, a
     /// controller rumble, a pulse of the edge vignette, street props rocking, and dust falling from
     /// the bus shelter and the lamp. The player's camera is never shaken.
     /// </summary>
@@ -39,7 +39,7 @@ namespace Outlastaphobia.Megalophobia
 
         void OnFootstep(Vector3 position, float strength)
         {
-            if (ambience != null) ambience.PlayFootstep(strength);
+            if (ambience != null) ambience.PlayFootstep(position, strength);
 
             // Faint patrol steps are only heard; the closer ones are felt.
             if (strength < propThreshold * 0.6f) return;

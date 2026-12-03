@@ -39,11 +39,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 Debug.LogWarning("[Megalophobia] Exit Play mode before capturing preview images.");
                 return;
             }
-            if (EditorSceneManager.GetActiveScene().path != ScenePath)
-            {
-                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            }
+            // The scene is posed for the shots and then reloaded from disk, so save any edits first.
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Directory.CreateDirectory(dir);
 
             var sentinel = UnityEngine.Object.FindAnyObjectByType<Sentinel>();
@@ -54,29 +52,39 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             Shot(dir, "street-view", eye, Quaternion.Euler(-4f, 0f, 0f), 80f);
             if (sentinel != null)
             {
-                Vector3 head = sentinel.head != null ? sentinel.head.position : sentinel.transform.position;
-                Shot(dir, "sentinel-far", eye, Quaternion.LookRotation(head - eye), 55f);
-                Vector3 near = sentinel.transform.position + sentinel.transform.forward * 9f + Vector3.up * 3f;
-                Shot(dir, "sentinel-close", near, Quaternion.LookRotation(head - near), 70f);
+                // The scene is reloaded from disk afterwards, so posing the Sentinel here changes nothing.
+                sentinel.ResetToPatrol();
+                Vector3 head = sentinel.HeadPosition;
+                Shot(dir, "sentinel-far", eye, Quaternion.LookRotation(head - eye), 60f);
 
-                // The moment it arrives: final size, at its stopping distance, seen from the player's eyes.
-                Vector3 savedPosition = sentinel.transform.position;
-                Quaternion savedRotation = sentinel.transform.rotation;
-                Vector3 savedScale = sentinel.transform.localScale;
-                float finalScale = 1.75f * sentinel.finalHeightMultiplier / sentinel.baseHeight;
-                Vector3 toward = new Vector3(savedPosition.x, 0f, savedPosition.z).normalized;
-                sentinel.transform.position = toward * (sentinel.stopDistance * finalScale);
-                sentinel.transform.rotation = Quaternion.LookRotation(-toward, Vector3.up);
-                sentinel.transform.localScale = Vector3.one * finalScale;
-                Vector3 headNow = sentinel.head != null ? sentinel.head.position : sentinel.transform.position;
-                Shot(dir, "sentinel-arrived", eye, Quaternion.LookRotation(headNow - eye), 90f);
-                sentinel.transform.SetPositionAndRotation(savedPosition, savedRotation);
-                sentinel.transform.localScale = savedScale;
+                // Seen from a rooftop nearby: the head riding over the roofs, the hands resting on them.
+                float size = sentinel.CurrentHeight;
+                Vector3 toPlayer = Flat(eye - head).normalized;
+                Vector3 side = Vector3.Cross(Vector3.up, toPlayer);
+                Vector3 vantage = head + toPlayer * (size * 1.5f) + side * (size * 0.6f);
+                Shot(dir, "sentinel-rooftops", vantage, Quaternion.LookRotation(head + Vector3.down * (size * 0.25f) - vantage), 65f);
+
+                // It has arrived, then three moments of the grab, all from the player's eyes.
+                sentinel.PoseArrived(eye);
+                Shot(dir, "sentinel-arrived", eye, Quaternion.LookRotation(sentinel.HeadPosition - eye), 90f);
+                sentinel.PoseGrab(eye, 0.45f);
+                Shot(dir, "grab-face", eye, Quaternion.LookRotation(sentinel.HeadPosition - eye), 100f);
+                sentinel.PoseGrab(eye, 0.62f);
+                Shot(dir, "grab-hand-above", eye, Quaternion.Euler(-35f, 0f, 0f) * Quaternion.LookRotation(Flat(sentinel.HeadPosition - eye)), 100f);
+                sentinel.PoseGrab(eye, 0.84f);
+                Shot(dir, "grab-closing", eye, Quaternion.LookRotation(Flat(sentinel.HeadPosition - eye)), 100f);
             }
             Shot(dir, "bus-stop", eye, Quaternion.Euler(18f, 25f, 0f), 80f);
 
             if (player != null) player.SetActive(true);
+            // Throw away the posing: reload the saved scene.
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Debug.Log("[Megalophobia] Preview images written to " + dir);
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            return new Vector3(v.x, 0f, v.z);
         }
 
         static void Shot(string dir, string name, Vector3 position, Quaternion rotation, float fov)

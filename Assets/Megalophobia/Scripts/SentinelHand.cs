@@ -53,6 +53,12 @@ namespace Outlastaphobia.Megalophobia
         /// <summary>Snaps the fingers to a curl without easing.</summary>
         public void SetCurlImmediate(float curl)
         {
+            if (baseRest == null)
+            {
+                // Called before Awake (by the Sentinel, or in the Editor for preview images).
+                baseRest = Capture(baseJoints);
+                tipRest = Capture(tipJoints);
+            }
             TargetCurl = Mathf.Clamp01(curl);
             Curl = TargetCurl;
             Apply();

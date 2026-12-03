@@ -1,22 +1,30 @@
 # Level 2: Megalophobia (fear of very large things)
 
-You stand at the edge of an empty plaza in a city built for giants. Out in the plaza, a **Sentinel**
-patrols: a huge head with two floating hands and no body. Already four times your height, it moves
-slowly between the buildings. A pigeon sits on the bollard in front of you.
+You stand at the edge of an empty plaza in a city built for giants. Beyond the plaza a
+**Sentinel** crawls over the city: a head with two hands and no body, bigger than the buildings
+(about 130 times your height, some 230 m). Its chin rests on the rooftops and its hands grip the roofs
+beside it; it moves hand over hand, and every time a hand comes down on a roof you hear and feel the
+thud. It peers down into the streets. A pigeon sits on the bollard in front of you.
 
 **Stay completely still until the countdown runs out.** If you move your head or your hands, the
-pigeon shrieks and bursts into the air. The Sentinel stops, turns towards you and comes. It grows as
-it closes in, until it is eight times your height. Then its hands close around you and everything
-goes black.
+pigeon shrieks and bursts into the air. The Sentinel stops, turns towards you and comes, hand over hand
+and faster, growing as it closes in (to 150 times your height), until it sinks into the plaza in front
+of you and its face, with two glowing eyes, fills the sky. Then the grab: the face leans down over
+you, one palm comes over the top and blots out the sky, the other closes in from the front, the
+fingers curl, and everything goes black.
 
 ![Street view at the start](Docs~/street-view.jpg)
 
-![The Sentinel patrolling the plaza](Docs~/sentinel-far.jpg)
+![The Sentinel between the buildings, seen from the street](Docs~/sentinel-far.jpg)
 
-![Arrived: eight times the player's height](Docs~/sentinel-arrived.jpg)
+![Its head and hands resting on the rooftops](Docs~/sentinel-rooftops.jpg)
+
+![Arrived: its face fills the sky](Docs~/sentinel-arrived.jpg)
+
+![The grab: the face leans in, a palm over the top](Docs~/grab-face.jpg)
 
 - **Movement:** none. Head and hands are watched for movement; the camera is never moved by the level.
-- **Win (default):** stay still for the whole countdown (45 s).
+- **Win (default):** stay still for the whole countdown (2 minutes).
 - **Caught (default):** you lose this attempt. Press **A** / trigger to try again.
 - **Leave:** hold **B** or **Y** for about a second, at any time.
 - **Rule switch:** tick **Caught Counts As Win** to make being caught count as facing the fear (a win).
@@ -31,6 +39,12 @@ goes black.
 3. To play it on a Quest, add the scene to the build with
    **Tools > Outlastaphobia > Megalophobia > Add Level To Build Settings**.
    (Not done yet in this branch, because it changes `ProjectSettings/EditorBuildSettings.asset`.)
+
+**Meta XR Simulator:** activate it (**Window › Meta › Meta XR Simulator › Activate** or the toolbar
+button) and press Play. When a headset or the simulator is running, `XRHeadsetHandover` switches the
+keyboard preview off and lets the headset drive the head (the reused `DesktopWalkRig` checks for a
+headset too early in the Editor and would otherwise freeze the view). Deactivate the simulator to get
+the keyboard preview back.
 
 The player needs only enough room to stand. The play space is lined up with the start point once at the
 beginning, while the screen is still black, and never moved after that.
@@ -57,12 +71,12 @@ to the limit.
 ## Status (3 Dec)
 
 - The whole loop plays in the Editor with the desktop preview: intro → countdown → move → bird flies
-  off → Sentinel turns, approaches and grows → grab → black → result → retry; staying still wins;
+  off → Sentinel turns, comes down and grows → grab → black → result → retry; staying still wins;
   holding B/Y (Esc) leaves.
 - **Automated playtest:** **Tools > Outlastaphobia > Megalophobia > Run Automated Playtest** plays four
   scenarios at 3x speed (about 3 minutes): default rules, caught-counts-as-win, quit during the
   countdown, and leaving after being caught. That is 46 checks, all passing. It confirms the growth
-  reaches exactly 8x and that the player rig never moves. No errors from the level are logged.
+  reaches exactly the final size and that the player rig never moves. No errors from the level are logged.
 - **Shaders:** **Tools > Outlastaphobia > Megalophobia > Check Shaders For Android** compiles every
   shader the level uses for Android (Vulkan and GLES3) with each material's keywords. 124 programs, 0
   errors.
@@ -111,14 +125,16 @@ Assets/Megalophobia/
   Scripts/   runtime (namespace Outlastaphobia.Megalophobia)
     MegalophobiaLevel.cs     state machine, rules, events, results, retry/quit
     MotionDetector.cs        head/hand speed detection with grace time and glitch filter
-    Sentinel.cs              patrol, turn, approach + growth, grab; Footstep event
-    SentinelHand.cs          finger curl for the floating hands
+    Sentinel.cs              rooftop crawl, turn, approach + growth, grab; Footstep event per hand landing
+    SentinelHand.cs          finger curl for the hands
+    CityHeightField.cs       rooftop height grid the builder fills in; keeps the head and hands on top
     StartleBird.cs           the pigeon on the bollard (idle, shriek, fly off, reset)
     MegalophobiaAmbience.cs  sound mix (drone, wind, hum, heartbeat, one-shots)
     QuakeFeedback.cs         heavy step -> rumble, vignette pulse, rocking props, dust
     ShakeProp.cs             damped rocking of a lamp or a hanging sign
     EdgeVignette.cs          darkens the edges of the view (instead of camera shake)
     DesktopMotionDebug.cs    H key = fake hand movement in the desktop preview
+    XRHeadsetHandover.cs     hands the head to a headset / the XR Simulator in the Editor
   Editor/    tools (namespace Outlastaphobia.Megalophobia.EditorTools)
     MegalophobiaLevelBuilder*.cs   builds the whole scene (menu: Build Megalophobia Level)
     MegalophobiaAudioSynth.cs      synthesises the level's sounds (menu: Regenerate Sounds)
@@ -139,7 +155,7 @@ only `Megalophobia_Level` and `Megalophobia_Player`; anything else you add to th
 Everything is a field in the Inspector.
 
 - **Level Logic › MegalophobiaLevel:**
-  - `endureSeconds` (45)
+  - `endureSeconds` (120)
   - `motionGraceSeconds` (3)
   - intro length
   - `shriekToTurnSeconds`
@@ -153,16 +169,17 @@ Everything is a field in the Inspector.
   - `quitHoldSeconds`
 - **Level Logic › MotionDetector:** the thresholds in the table above, and `watchHands`.
 - **Sentinel:**
-  - `patrolHeightMultiplier` (4x)
-  - `finalHeightMultiplier` (8x)
+  - `patrolHeightMultiplier` (130x) and `finalHeightMultiplier` (150x)
+  - `headClearance` and `headFootprint` (how the head sits on the roofs; it never goes into a building)
+  - `patrolLookDownAngle` (28°)
   - `growthExponent` (how late the growth happens)
-  - `approachSeconds` (12)
-  - `stopDistance`
-  - `grabSeconds`
+  - `approachSeconds` (12), `stopDistance` and `arrivalDirection` (where it comes to rest)
+  - hands: `handSideOffset`, `handStepDistance`, `handStepSeconds`, `handLift`, `handSearchRadius`,
+    `patrolStepStrength`
+  - grab: `grabSeconds` (6.5), `grabFaceForward`, `grabFaceUp`, `palmAboveGap`, `palmFrontGap`
   - `turnSeconds`
   - `patrolSpeed`
   - waypoints
-  - step intervals and strength
 - **Level Logic › QuakeFeedback:**
   - `hapticStrength`
   - `vignetteStrength`
@@ -212,7 +229,7 @@ depends on that folder. If either level changes them, both are affected. Moving 
 ## Needs testing on a headset
 
 - **Detection thresholds:** do people trip it by accident (breathing, nerves, looking around), and
-  can they keep still for 45 s without it feeling unfair? The usual knobs are `headSpeedThreshold`,
+  can they keep still for 2 minutes without it feeling unfair? The usual knobs are `headSpeedThreshold`,
   `handSpeedThreshold` and `sustainSeconds`.
 - **Hand tracking:** detection follows the controller anchors. Behaviour with hand tracking instead
   of controllers has not been checked.
@@ -220,7 +237,8 @@ depends on that folder. If either level changes them, both are affected. Moving 
   - the edge vignette's strength (it reaches ~0.9 during the last steps)
   - the rumble strength
   - how the final grab feels when the hands close in around the head (camera near plane is 5 cm)
-- **Scale:** whether 4x and 8x of the measured height read as intended, and whether the height
+- **Scale:** whether the size (130x crawling on the roofs, 150x on arrival) reads as intended,
+  whether players notice it above the skyline without being told to look up, and whether the height
   measurement (eye height + 10 cm) is right for seated players.
 - **Performance:** frame rate on Quest with the city mesh, fog and the two overlays.
 - **Sound mix:** levels and 3D falloff of the hum and the steps.

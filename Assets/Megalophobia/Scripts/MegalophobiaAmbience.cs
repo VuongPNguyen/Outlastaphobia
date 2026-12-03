@@ -25,7 +25,7 @@ namespace Outlastaphobia.Megalophobia
 
         [Header("One-shots")]
         public AudioSource oneShots;
-        [Tooltip("3D source on the Sentinel for its heavy steps.")]
+        [Tooltip("3D source for the heavy thuds; moved to where each one happens.")]
         public AudioSource stepSource;
         public AudioClip footstep;
         public AudioClip alertSting;
@@ -66,9 +66,10 @@ namespace Outlastaphobia.Megalophobia
             targetMaster = Mathf.Clamp01(level);
         }
 
-        public void PlayFootstep(float strength)
+        public void PlayFootstep(Vector3 position, float strength)
         {
             if (stepSource == null || footstep == null) return;
+            stepSource.transform.position = position;
             stepSource.pitch = Random.Range(0.9f, 1.05f) * Mathf.Lerp(1.1f, 0.8f, strength); // bigger = deeper
             stepSource.PlayOneShot(footstep, Mathf.Lerp(0.25f, 1f, strength));
         }

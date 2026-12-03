@@ -40,8 +40,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             ambience.oneShots = Source("One Shots", audio, Vector3.zero, null, false, 0f, 1f, 1f);
             // The hum and the steps come from the giant itself (distances are in world metres, so they do
             // not change when it grows).
-            ambience.hum = Source("Hum", sentinel.head, sentinel.head.position, clips["sentinel_hum_loop"], true, 1f, 25f, 260f);
-            ambience.stepSource = Source("Steps", sentinel.transform, sentinel.transform.position, null, false, 0.85f, 40f, 500f);
+            ambience.hum = Source("Hum", sentinel.head, sentinel.head.position, clips["sentinel_hum_loop"], true, 1f, 90f, 1200f);
+            // Moved to wherever a hand comes down.
+            ambience.stepSource = Source("Hand Impacts", audio, sentinel.transform.position, null, false, 0.85f, 120f, 1500f);
             ambience.footstep = clips["giant_step"];
             ambience.alertSting = clips["alert_sting"];
             ambience.grab = clips["grab_crush"];

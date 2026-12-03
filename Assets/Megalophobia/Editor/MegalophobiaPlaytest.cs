@@ -172,6 +172,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         static void End()
         {
             stack.Clear();
+            XRHeadsetHandover.Suppress = false;
             Application.logMessageReceived -= OnLog;
             MegalophobiaLevel.Finished -= OnFinished;
             Time.timeScale = 1f;
@@ -198,6 +199,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         {
             "BuildProfileUtilityOpenXR", // OpenXR's build-profile hook toggling features after a reload while XR runs
             "UnityEditor.Search.",       // Unity Search indexing on Editor start-up
+            "OpenXRFeature.enabled cannot be changed while OpenXR is running", // same hook, logged without its stack
         };
 
         static void OnLog(string text, string stackTrace, LogType type)
@@ -306,6 +308,14 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             };
             Check(rig.level != null && rig.walk != null && rig.sentinel != null && rig.detector != null, "scene has the level, desktop rig, Sentinel and detector");
             if (rig.level == null || rig.walk == null || rig.sentinel == null || rig.detector == null) yield break;
+            // A headset or the Meta XR Simulator may be running; the test drives the head from the desktop rig.
+            XRHeadsetHandover.Suppress = true;
+            if (!rig.walk.enabled)
+            {
+                rig.walk.enabled = true;
+                var cameraRig = rig.walk.GetComponentInChildren<OVRCameraRig>(true);
+                if (cameraRig != null) cameraRig.enabled = false;
+            }
             Check(rig.walk.isActiveAndEnabled, "the desktop rig drives the head");
             Check(rig.level.ambience != null && rig.level.vignette != null && rig.level.bird != null, "atmosphere is wired (ambience, vignette, bird)");
 

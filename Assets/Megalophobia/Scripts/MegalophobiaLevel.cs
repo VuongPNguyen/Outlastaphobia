@@ -64,7 +64,7 @@ namespace Outlastaphobia.Megalophobia
 
         [Header("Endure")]
         [Tooltip("How long the player has to stay still to win, in seconds.")]
-        public float endureSeconds = 45f;
+        public float endureSeconds = 120f;
         [Tooltip("At the start of every attempt, movement is ignored for this long, in seconds.")]
         public float motionGraceSeconds = 3f;
 
@@ -76,7 +76,7 @@ namespace Outlastaphobia.Megalophobia
 
         [Header("Grab")]
         [Tooltip("Point of the grab (0..1) at which the screen starts fading to black.")]
-        [Range(0f, 1f)] public float grabFadeStart = 0.55f;
+        [Range(0f, 1f)] public float grabFadeStart = 0.82f;
         [Tooltip("Seconds of black after the hands have closed, before the result is shown.")]
         public float caughtHoldSeconds = 1.2f;
 
@@ -134,6 +134,7 @@ namespace Outlastaphobia.Megalophobia
         float stateTime;
         float quitHeldTime;
         bool grabFading;
+        bool grabSoundPlayed;
         string shownHud;
 
         void Start()
@@ -242,7 +243,7 @@ namespace Outlastaphobia.Megalophobia
                 case MegalophobiaState.Grab:
                     danger = 1f;
                     tension = 1f;
-                    edge = 0.7f;
+                    edge = 0.35f; // keep the face and the hands visible; the fade does the rest
                     break;
                 case MegalophobiaState.Lost:
                 case MegalophobiaState.Quit:
@@ -307,6 +308,7 @@ namespace Outlastaphobia.Megalophobia
             Result = MegalophobiaResult.None;
             RemainingSeconds = endureSeconds;
             grabFading = false;
+            grabSoundPlayed = false;
             detector.Arm(motionGraceSeconds);
             shownHud = null;
             ShowHud(HudText());
@@ -333,7 +335,6 @@ namespace Outlastaphobia.Megalophobia
 
             // Grab: the hands close around the player and the view goes black.
             SetState(MegalophobiaState.Grab);
-            if (ambience != null) ambience.PlayGrab();
             yield return sentinel.Grab(rig.head, OnGrabProgress);
             if (ambience != null) ambience.SetMaster(0.25f);
             if (vignette != null) vignette.Clear();
@@ -362,6 +363,12 @@ namespace Outlastaphobia.Megalophobia
 
         void OnGrabProgress(float k)
         {
+            // The crushing sound starts as the hand comes down over the player.
+            if (!grabSoundPlayed && k >= 0.4f)
+            {
+                grabSoundPlayed = true;
+                if (ambience != null) ambience.PlayGrab();
+            }
             if (grabFading || k < grabFadeStart) return;
             grabFading = true;
             AcroHaptics.Pulse(1f, 0.9f);
