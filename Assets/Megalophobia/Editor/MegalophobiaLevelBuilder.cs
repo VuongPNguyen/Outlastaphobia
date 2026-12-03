@@ -1,0 +1,991 @@
+// Outlastaphobia - Level 2: Megalophobia. Builds the whole level into Assets/Scenes/Megalophobia.unity.
+// Menu: Tools > Outlastaphobia > Megalophobia > Build Megalophobia Level
+// Rebuilding replaces only the "Megalophobia_Level" and "Megalophobia_Player" objects; anything else in
+// the scene is left alone. Generated assets go to Assets/Scenes/Megalophobia/.
+// Everything is generated: no third-party assets. The custom shaders come from the Acrophobia level
+// (Outlastaphobia/Dusk Sky, City Building, City Ground, Soft Sprite, Overlay Color) and this level's own
+// Outlastaphobia/Overlay Vignette.
+
+using System.Collections.Generic;
+using System.IO;
+using Outlastaphobia.Acrophobia;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace Outlastaphobia.Megalophobia.EditorTools
+{
+    public static partial class MegalophobiaLevelBuilder
+    {
+        const string ScenePath = "Assets/Scenes/Megalophobia.unity";
+        const string SceneName = "Megalophobia";
+        const string RootName = "Megalophobia_Level";
+        const string PlayerName = "Megalophobia_Player";
+        const string AssetDir = "Assets/Scenes/Megalophobia";
+        const string MatDir = AssetDir + "/Materials";
+        const string TexDir = AssetDir + "/Textures";
+        const string MeshDir = AssetDir + "/Meshes";
+        const string AudioDir = AssetDir + "/Audio";
+        const string LogTag = "[Megalophobia] ";
+
+        // ---- Layout (metres). The player starts at the origin facing +Z, at the near edge of a huge plaza.
+        // Everything near the player is human-sized (bus stop, lamps, bollards); the city around is built for giants.
+        const float PlazaHalfX = 75f;
+        const float PlazaNearZ = -25f;
+        const float PlazaFarZ = 140f;
+        const float BlockSize = 130f;
+        const float StreetWidth = 40f;
+        const float CityBlockZOffset = 60f;
+
+        // The bird sits on top of this bollard.
+        static readonly Vector3 BirdPerch = new Vector3(0.8f, 0.9f, 3.4f);
+        static readonly float[] BollardXs = { -1.2f, -0.2f, 0.8f, 1.8f };
+        const float BollardZ = 3.4f;
+        const float BollardHeight = 0.9f;
+
+        // Patrol route of the Sentinel, out in the plaza (all clear of buildings and of each other).
+        static readonly Vector3[] PatrolPoints =
+        {
+            new Vector3(-38f, 0f, 72f),
+            new Vector3(30f, 0f, 88f),
+            new Vector3(48f, 0f, 58f),
+            new Vector3(4f, 0f, 108f),
+            new Vector3(-50f, 0f, 96f),
+        };
+
+        // Sentinel model, in model units (scale 1). The level scales it to the player's height.
+        const float SentinelBaseHeight = 1.78f;
+        const float DefaultPlayerHeight = 1.75f;
+        const float PatrolMultiplier = 4f;
+
+        // Sky and sun: a cold, overcast dusk. The low sun sits behind the patrol area, so the giant is backlit.
+        static readonly Vector3 SunDir = new Vector3(0.18f, 0.07f, 1f).normalized; // towards the sun
+        static readonly Color SunColor = new Color(1f, 0.55f, 0.36f);
+        static readonly Color AmbientShader = new Color(0.17f, 0.18f, 0.27f);
+        static readonly Color FogColor = new Color(0.27f, 0.22f, 0.27f);
+
+        static Material mSky, mCity, mGround, mPaving, mSkin, mEye, mPupil, mMouth, mMetal, mGlass, mWood,
+            mLampOn, mHalo, mBollard, mFade, mBackdrop, mTextOverlay;
+        static Texture2D tSoft, tPaving;
+
+        // ------------------------------------------------------------------ menu
+
+        [MenuItem("Tools/Outlastaphobia/Megalophobia/Build Megalophobia Level")]
+        public static void Build()
+        {
+            if (EditorApplication.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Megalophobia", "Exit Play mode before building the level.", "OK");
+                return;
+            }
+            if (TMP_Settings.defaultFontAsset == null)
+            {
+                EditorUtility.DisplayDialog("Megalophobia",
+                    "TextMeshPro's Essential Resources are missing.\nImport them (Window > TextMeshPro > Import TMP Essential Resources) and build again.", "OK");
+                return;
+            }
+
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.path != ScenePath)
+            {
+                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                if (File.Exists(ScenePath))
+                {
+                    scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                }
+                else
+                {
+                    scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    EnsureFolder("Assets/Scenes");
+                    EditorSceneManager.SaveScene(scene, ScenePath);
+                }
+            }
+
+            GameObject oldRoot = FindRootObject(scene, RootName);
+            GameObject oldPlayer = FindRootObject(scene, PlayerName);
+            if (oldRoot != null && !Application.isBatchMode &&
+                !EditorUtility.DisplayDialog("Megalophobia",
+                    "'" + RootName + "' already exists in this scene. Rebuild it?\n\n" +
+                    "Everything under '" + RootName + "' and '" + PlayerName + "' is deleted and regenerated. Other objects are not touched.",
+                    "Rebuild", "Cancel"))
+                return;
+            if (oldRoot != null) Object.DestroyImmediate(oldRoot);
+            if (oldPlayer != null) Object.DestroyImmediate(oldPlayer);
+
+            EnsureFolder(MatDir);
+            EnsureFolder(TexDir);
+            EnsureFolder(MeshDir);
+            EnsureFolder(AudioDir);
+
+            CreateTextures();
+            CreateMaterials();
+
+            Transform root = new GameObject(RootName).transform;
+            SceneManager.MoveGameObjectToScene(root.gameObject, scene);
+
+            BuildCity(root);
+            StreetProps props = BuildStreetProps(root);
+            Sentinel sentinel = BuildSentinel(root);
+            BuildLighting(root);
+            BuildLogic(root, sentinel, props);
+            BuildPlayer(scene);
+
+            ApplyEnvironment();
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log(LogTag + "Level built into " + ScenePath + " (assets in " + AssetDir + "). Press Play to try it.");
+        }
+
+        /// <summary>
+        /// Adds the level to the build's scene list. This changes ProjectSettings/EditorBuildSettings.asset,
+        /// so it is only ever run by hand from the menu.
+        /// </summary>
+        [MenuItem("Tools/Outlastaphobia/Megalophobia/Add Level To Build Settings")]
+        public static void AddToBuildSettings()
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            foreach (EditorBuildSettingsScene s in scenes)
+            {
+                if (s.path == ScenePath)
+                {
+                    Debug.Log(LogTag + ScenePath + " is already in the build settings.");
+                    return;
+                }
+            }
+            scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            Debug.Log(LogTag + "Added " + ScenePath + " to the build settings.");
+        }
+
+        static GameObject FindRootObject(Scene scene, string name)
+        {
+            foreach (GameObject go in scene.GetRootGameObjects())
+                if (go.name == name) return go;
+            return null;
+        }
+
+        // ------------------------------------------------------------------ city
+
+        static void BuildCity(Transform root)
+        {
+            Transform city = Group("City", root);
+
+            Mesh cityMesh = SaveMesh("CityBuildings", BuildCityMesh());
+            var buildings = new GameObject("Buildings");
+            buildings.transform.SetParent(city, false);
+            buildings.AddComponent<MeshFilter>().sharedMesh = cityMesh;
+            var buildingRenderer = buildings.AddComponent<MeshRenderer>();
+            buildingRenderer.sharedMaterial = mCity;
+            buildingRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            buildingRenderer.receiveShadows = false;
+            GameObjectUtility.SetStaticEditorFlags(buildings, StaticEditorFlags.BatchingStatic);
+
+            // Streets everywhere (procedural, no traffic: the city is empty), paving over the plaza.
+            GameObject ground = Quad("Streets", city, new Vector3(0f, -0.03f, CityBlockZOffset), Quaternion.Euler(90f, 0f, 0f), new Vector2(4000f, 4000f), mGround, true);
+            ground.GetComponent<Renderer>().receiveShadows = false;
+            float plazaDepth = PlazaFarZ - PlazaNearZ + 4f;
+            Quad("Plaza Paving", city, new Vector3(0f, 0f, (PlazaNearZ + PlazaFarZ) / 2f), Quaternion.Euler(90f, 0f, 0f),
+                new Vector2(PlazaHalfX * 2f + 24f, plazaDepth), mPaving, true);
+        }
+
+        /// <summary>All buildings as one mesh of boxes (no bottoms). Colour = wall tint, alpha = random seed.</summary>
+        static Mesh BuildCityMesh()
+        {
+            var rng = new System.Random(1957);
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var colors = new List<Color32>();
+            var triangles = new List<int>();
+            float lot = (BlockSize - StreetWidth) / 2f - 2f; // half-size of the buildable part of a block
+
+            for (int i = -7; i <= 7; i++)
+            {
+                for (int j = -6; j <= 8; j++)
+                {
+                    var centre = new Vector2(i * BlockSize, CityBlockZOffset + j * BlockSize);
+                    bool overlapsPlaza = Mathf.Abs(centre.x) - lot < PlazaHalfX && centre.y + lot > PlazaNearZ && centre.y - lot < PlazaFarZ;
+                    if (overlapsPlaza) continue;
+                    int ring = Mathf.Max(Mathf.Abs(i), Mathf.Abs(j));
+                    if (ring > 4 && rng.NextDouble() < 0.35) continue;
+
+                    double pick = rng.NextDouble();
+                    if (pick < 0.45)
+                    {
+                        AddBuilding(rng, ring, centre, new Vector2(lot, lot), vertices, normals, colors, triangles);
+                    }
+                    else if (pick < 0.8)
+                    {
+                        float half = lot / 2f - 1.5f;
+                        AddBuilding(rng, ring, centre + new Vector2(-lot / 2f, 0f), new Vector2(half, lot), vertices, normals, colors, triangles);
+                        AddBuilding(rng, ring, centre + new Vector2(lot / 2f, 0f), new Vector2(half, lot), vertices, normals, colors, triangles);
+                    }
+                    else
+                    {
+                        float half = lot / 2f - 1.5f;
+                        for (int q = 0; q < 4; q++)
+                        {
+                            var offset = new Vector2((q % 2 == 0 ? -1 : 1) * lot / 2f, (q < 2 ? -1 : 1) * lot / 2f);
+                            AddBuilding(rng, ring, centre + offset, new Vector2(half, half), vertices, normals, colors, triangles);
+                        }
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = "CityBuildings", indexFormat = IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static void AddBuilding(System.Random rng, int ring, Vector2 centre, Vector2 half,
+            List<Vector3> vertices, List<Vector3> normals, List<Color32> colors, List<int> triangles)
+        {
+            // Giant-scale blocks: even the low ones are far taller than anything a person would build next to a plaza.
+            float h = ring <= 1 ? Lerp(rng, 80f, 230f) : Lerp(rng, 60f, 260f);
+            if (rng.NextDouble() < 0.1) h = Lerp(rng, 300f, 420f);
+            float shrinkX = Lerp(rng, 0.78f, 1f), shrinkZ = Lerp(rng, 0.78f, 1f);
+            half = new Vector2(half.x * shrinkX, half.y * shrinkZ);
+
+            Color tint = Color.HSVToRGB(Lerp(rng, 0.58f, 0.72f), Lerp(rng, 0.04f, 0.18f), Lerp(rng, 0.2f, 0.42f));
+            var color = new Color32((byte)(tint.r * 255), (byte)(tint.g * 255), (byte)(tint.b * 255), (byte)rng.Next(1, 255));
+            AddBox(new Vector3(centre.x, h / 2f, centre.y), new Vector3(half.x * 2f, h, half.y * 2f), color, vertices, normals, colors, triangles);
+
+            if (h > 120f && rng.NextDouble() < 0.4)
+            {
+                float crown = Lerp(rng, 12f, 40f);
+                AddBox(new Vector3(centre.x, h + crown / 2f, centre.y), new Vector3(half.x * 1.1f, crown, half.y * 1.1f), color, vertices, normals, colors, triangles);
+            }
+        }
+
+        static float Lerp(System.Random rng, float a, float b)
+        {
+            return a + (b - a) * (float)rng.NextDouble();
+        }
+
+        static void AddBox(Vector3 centre, Vector3 size, Color32 color,
+            List<Vector3> vertices, List<Vector3> normals, List<Color32> colors, List<int> triangles)
+        {
+            Vector3 e = size / 2f;
+            AddFace(centre + new Vector3(e.x, 0, 0), Vector3.right, Vector3.forward * e.z, Vector3.up * e.y, color, vertices, normals, colors, triangles);
+            AddFace(centre - new Vector3(e.x, 0, 0), Vector3.left, Vector3.back * e.z, Vector3.up * e.y, color, vertices, normals, colors, triangles);
+            AddFace(centre + new Vector3(0, 0, e.z), Vector3.forward, Vector3.left * e.x, Vector3.up * e.y, color, vertices, normals, colors, triangles);
+            AddFace(centre - new Vector3(0, 0, e.z), Vector3.back, Vector3.right * e.x, Vector3.up * e.y, color, vertices, normals, colors, triangles);
+            AddFace(centre + new Vector3(0, e.y, 0), Vector3.up, Vector3.right * e.x, Vector3.forward * e.z, color, vertices, normals, colors, triangles);
+        }
+
+        static void AddFace(Vector3 centre, Vector3 normal, Vector3 u, Vector3 v, Color32 color,
+            List<Vector3> vertices, List<Vector3> normals, List<Color32> colors, List<int> triangles)
+        {
+            int start = vertices.Count;
+            vertices.Add(centre - u - v);
+            vertices.Add(centre + u - v);
+            vertices.Add(centre + u + v);
+            vertices.Add(centre - u + v);
+            for (int i = 0; i < 4; i++)
+            {
+                normals.Add(normal);
+                colors.Add(color);
+            }
+            bool flip = Vector3.Dot(Vector3.Cross(u, v), normal) > 0f;
+            if (flip)
+            {
+                triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 1);
+                triangles.Add(start); triangles.Add(start + 3); triangles.Add(start + 2);
+            }
+            else
+            {
+                triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
+                triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 3);
+            }
+        }
+
+        // ------------------------------------------------------------------ street props (human scale)
+
+        /// <summary>Things near the player that later shake and shed dust when the giant steps.</summary>
+        class StreetProps
+        {
+            public readonly List<Transform> shakeable = new List<Transform>();
+            public readonly List<Vector3> dustPoints = new List<Vector3>();
+        }
+
+        static StreetProps BuildStreetProps(Transform root)
+        {
+            var props = new StreetProps();
+            Transform street = Group("Street Props", root);
+
+            // Bus shelter on the player's left.
+            Transform shelter = Group("Bus Shelter", street);
+            const float sx0 = -4.7f, sx1 = -2.1f, sz0 = -0.7f, sz1 = 1.3f, roofY = 2.55f;
+            foreach (float x in new[] { sx0, sx1 })
+                foreach (float z in new[] { sz0, sz1 })
+                    Box("Post", shelter, new Vector3(x, roofY / 2f, z), new Vector3(0.08f, roofY, 0.08f), mMetal, true);
+            Box("Roof", shelter, new Vector3((sx0 + sx1) / 2f, roofY + 0.04f, (sz0 + sz1) / 2f), new Vector3(sx1 - sx0 + 0.3f, 0.08f, sz1 - sz0 + 0.4f), mMetal, true);
+            Box("Back Panel", shelter, new Vector3((sx0 + sx1) / 2f, 1.3f, sz0), new Vector3(sx1 - sx0 - 0.1f, 1.9f, 0.03f), mGlass, true);
+            Box("Side Panel", shelter, new Vector3(sx0, 1.3f, (sz0 + sz1) / 2f), new Vector3(0.03f, 1.9f, sz1 - sz0 - 0.1f), mGlass, true);
+            Box("Bench Seat", shelter, new Vector3((sx0 + sx1) / 2f, 0.47f, sz0 + 0.3f), new Vector3(2.0f, 0.06f, 0.42f), mWood, true);
+            Box("Bench Leg", shelter, new Vector3(sx0 + 0.45f, 0.22f, sz0 + 0.3f), new Vector3(0.06f, 0.44f, 0.36f), mMetal, true);
+            Box("Bench Leg", shelter, new Vector3(sx1 - 0.45f, 0.22f, sz0 + 0.3f), new Vector3(0.06f, 0.44f, 0.36f), mMetal, true);
+            // The timetable sign hangs from the front edge of the roof and swings on its hinge.
+            Transform signPivot = Group("Sign Pivot", shelter);
+            signPivot.position = new Vector3((sx0 + sx1) / 2f + 0.5f, roofY, sz1 + 0.15f);
+            Box("Hanger", signPivot, signPivot.position + new Vector3(0f, -0.1f, 0f), new Vector3(0.02f, 0.2f, 0.02f), mMetal, false);
+            Box("Sign", signPivot, signPivot.position + new Vector3(0f, -0.42f, 0f), new Vector3(0.9f, 0.45f, 0.04f), mBollard, false);
+            props.shakeable.Add(signPivot);
+            props.dustPoints.Add(new Vector3((sx0 + sx1) / 2f, roofY - 0.05f, (sz0 + sz1) / 2f));
+
+            // Litter bin.
+            Cylinder("Bin", street, new Vector3(-5.3f, 0.45f, 1.1f), 0.26f, 0.9f, Quaternion.identity, mMetal, true);
+
+            // Bollards across the front; the bird perches on one of them.
+            Transform bollards = Group("Bollards", street);
+            foreach (float x in BollardXs)
+                Cylinder("Bollard", bollards, new Vector3(x, BollardHeight / 2f, BollardZ), 0.09f, BollardHeight, Quaternion.identity, mBollard, true);
+
+            // Street lamps: one right next to the player, then two rows down the plaza.
+            Transform lamps = Group("Street Lamps", street);
+            props.shakeable.Add(Lamp(lamps, new Vector3(2.6f, 0f, 1.6f), -90f));
+            props.dustPoints.Add(new Vector3(2.6f - 0.9f, 5.3f, 1.6f));
+            for (int k = 0; k < 5; k++)
+            {
+                float z = 14f + k * 26f;
+                Transform left = Lamp(lamps, new Vector3(-11f, 0f, z), 90f);
+                Transform right = Lamp(lamps, new Vector3(11f, 0f, z), -90f);
+                if (k == 0)
+                {
+                    props.shakeable.Add(left);
+                    props.shakeable.Add(right);
+                }
+            }
+            return props;
+        }
+
+        /// <summary>A 5.5 m street lamp whose pivot is at its foot, so it can rock when the ground shakes.</summary>
+        static Transform Lamp(Transform parent, Vector3 foot, float armYaw)
+        {
+            Transform pivot = Group("Lamp", parent);
+            pivot.position = foot;
+            pivot.rotation = Quaternion.Euler(0f, armYaw, 0f);
+            const float height = 5.5f;
+            Cylinder("Pole", pivot, foot + Vector3.up * (height / 2f), 0.07f, height, Quaternion.identity, mMetal, false);
+            Vector3 armEnd = foot + Vector3.up * (height - 0.1f) + pivot.forward * 0.9f;
+            Beam("Arm", pivot, foot + Vector3.up * (height - 0.1f), armEnd, 0.06f, mMetal, false, true);
+            GameObject head = Box("Lamp Head", pivot, armEnd + Vector3.down * 0.1f, new Vector3(0.28f, 0.12f, 0.45f), mLampOn, false, false);
+            head.transform.rotation = pivot.rotation;
+            Quad("Halo", pivot, armEnd + Vector3.down * 0.25f, Quaternion.identity, new Vector2(1.6f, 1.6f), mHalo, false);
+            return pivot;
+        }
+
+        // ------------------------------------------------------------------ the Sentinel
+
+        static Sentinel BuildSentinel(Transform root)
+        {
+            Transform waypointGroup = Group("Sentinel Waypoints", root);
+            var waypoints = new List<Transform>();
+            for (int i = 0; i < PatrolPoints.Length; i++)
+            {
+                Transform wp = Group("Waypoint " + (i + 1), waypointGroup);
+                wp.position = PatrolPoints[i];
+                waypoints.Add(wp);
+            }
+
+            var sentinelGo = new GameObject("Sentinel");
+            sentinelGo.transform.SetParent(root, false);
+            Transform t = sentinelGo.transform;
+            Transform model = Group("Model", t);
+
+            // Head: a skull-like sphere with a heavy brow, a nose, a thin mouth and two pale eyes.
+            Transform head = Group("Head", model);
+            head.localPosition = new Vector3(0f, 1.25f, 0f);
+            Sphere("Skull", head, Vector3.zero, new Vector3(0.9f, 1.05f, 0.95f), mSkin);
+            LocalBox("Brow", head, new Vector3(0f, 0.15f, 0.39f), new Vector3(0.56f, 0.07f, 0.12f), mSkin);
+            LocalBox("Nose", head, new Vector3(0f, -0.04f, 0.45f), new Vector3(0.08f, 0.2f, 0.1f), mSkin);
+            LocalBox("Mouth", head, new Vector3(0f, -0.23f, 0.41f), new Vector3(0.26f, 0.035f, 0.05f), mMouth);
+            var eyes = new List<Renderer>();
+            foreach (float x in new[] { -0.17f, 0.17f })
+            {
+                GameObject eye = Sphere(x < 0 ? "Eye_L" : "Eye_R", head, new Vector3(x, 0.05f, 0.37f), new Vector3(0.15f, 0.11f, 0.08f), mEye);
+                eyes.Add(eye.GetComponent<Renderer>());
+                Sphere(x < 0 ? "Pupil_L" : "Pupil_R", head, new Vector3(x, 0.05f, 0.41f), new Vector3(0.05f, 0.05f, 0.02f), mPupil);
+            }
+
+            // Hands float either side of the head, palms turned in and a little forward.
+            SentinelHand left = BuildHand("Hand_L", model, -1f, new Vector3(-0.78f, 0.45f, 0.32f), Quaternion.LookRotation(new Vector3(1f, 0f, 0.55f), Vector3.up));
+            SentinelHand right = BuildHand("Hand_R", model, 1f, new Vector3(0.78f, 0.45f, 0.32f), Quaternion.LookRotation(new Vector3(-1f, 0f, 0.55f), Vector3.up));
+
+            var sentinel = sentinelGo.AddComponent<Sentinel>();
+            sentinel.model = model;
+            sentinel.head = head;
+            sentinel.leftHand = left;
+            sentinel.rightHand = right;
+            sentinel.eyes = eyes.ToArray();
+            sentinel.waypoints = waypoints.ToArray();
+            sentinel.baseHeight = SentinelBaseHeight;
+            sentinel.patrolHeightMultiplier = PatrolMultiplier;
+
+            t.position = PatrolPoints[0];
+            t.rotation = Quaternion.LookRotation((PatrolPoints[1] - PatrolPoints[0]).normalized, Vector3.up);
+            t.localScale = Vector3.one * (DefaultPlayerHeight * PatrolMultiplier / SentinelBaseHeight);
+            return sentinel;
+        }
+
+        /// <summary>
+        /// A hand in model units: a palm (fingers along +Y, palm facing +Z), four two-joint fingers and a thumb.
+        /// 'side' is -1 for the left hand and +1 for the right; it puts the thumb on the front edge.
+        /// </summary>
+        static SentinelHand BuildHand(string name, Transform parent, float side, Vector3 localPosition, Quaternion localRotation)
+        {
+            Transform hand = Group(name, parent);
+            hand.SetLocalPositionAndRotation(localPosition, localRotation);
+            LocalBox("Palm", hand, new Vector3(0f, 0f, 0f), new Vector3(0.3f, 0.34f, 0.09f), mSkin);
+            LocalBox("Heel", hand, new Vector3(0f, -0.2f, -0.005f), new Vector3(0.24f, 0.1f, 0.08f), mSkin);
+
+            var bases = new List<Transform>();
+            var tips = new List<Transform>();
+            float[] xs = { -0.108f, -0.036f, 0.036f, 0.108f };
+            float[] lengths = { 0.2f, 0.25f, 0.27f, 0.23f };
+            for (int i = 0; i < 4; i++)
+            {
+                float x = xs[i] * side; // index finger next to the thumb on both hands
+                float len = lengths[side > 0 ? 3 - i : i];
+                Transform b, tip;
+                Finger("Finger " + (i + 1), hand, new Vector3(x, 0.17f, 0f), Quaternion.identity, len, 0.065f, out b, out tip);
+                bases.Add(b);
+                tips.Add(tip);
+            }
+            Transform tb, tt;
+            Finger("Thumb", hand, new Vector3(0.15f * side, -0.07f, 0.03f), Quaternion.Euler(0f, 0f, -48f * side), 0.2f, 0.075f, out tb, out tt);
+            bases.Add(tb);
+            tips.Add(tt);
+
+            var h = hand.gameObject.AddComponent<SentinelHand>();
+            h.baseJoints = bases.ToArray();
+            h.tipJoints = tips.ToArray();
+            return h;
+        }
+
+        static void Finger(string name, Transform hand, Vector3 basePosition, Quaternion baseRotation, float length, float thickness,
+            out Transform baseJoint, out Transform tipJoint)
+        {
+            baseJoint = Group(name, hand);
+            baseJoint.SetLocalPositionAndRotation(basePosition, baseRotation);
+            float l0 = length * 0.55f, l1 = length * 0.45f;
+            Capsule("Segment", baseJoint, new Vector3(0f, l0 / 2f, 0f), thickness, l0 + thickness * 0.4f, mSkin);
+            tipJoint = Group("Tip", baseJoint);
+            tipJoint.localPosition = new Vector3(0f, l0, 0f);
+            Capsule("Segment", tipJoint, new Vector3(0f, l1 / 2f, 0f), thickness * 0.9f, l1 + thickness * 0.4f, mSkin);
+        }
+
+        // ------------------------------------------------------------------ lighting, sky, logic, player
+
+        static void BuildLighting(Transform root)
+        {
+            Transform lighting = Group("Lighting", root);
+            Light sun = NewLight("Sun", lighting, new Vector3(0f, 50f, 0f), LightType.Directional, SunColor, 1.1f, 0f);
+            sun.transform.rotation = Quaternion.LookRotation(-SunDir);
+            // No real-time shadows: at this low angle the mobile shadow map stripes every surface, and it saves a pass.
+            sun.shadows = LightShadows.None;
+            RenderSettings.sun = sun;
+        }
+
+        static void ApplyEnvironment()
+        {
+            RenderSettings.skybox = mSky;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.2f, 0.22f, 0.34f);
+            RenderSettings.ambientEquatorColor = new Color(0.34f, 0.27f, 0.29f);
+            RenderSettings.ambientGroundColor = new Color(0.09f, 0.085f, 0.1f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.0042f;
+            RenderSettings.fogColor = FogColor;
+
+            // A tiny flat cubemap for reflections, so nothing has to be baked.
+            string path = TexDir + "/EnvReflection.asset";
+            var cube = AssetDatabase.LoadAssetAtPath<Cubemap>(path);
+            if (cube == null)
+            {
+                cube = new Cubemap(16, TextureFormat.RGBA32, false);
+                AssetDatabase.CreateAsset(cube, path);
+            }
+            FillFace(cube, CubemapFace.PositiveY, new Color(0.12f, 0.13f, 0.22f));
+            FillFace(cube, CubemapFace.NegativeY, new Color(0.08f, 0.075f, 0.09f));
+            var side = new Color(0.3f, 0.24f, 0.27f);
+            FillFace(cube, CubemapFace.PositiveX, side);
+            FillFace(cube, CubemapFace.NegativeX, side);
+            FillFace(cube, CubemapFace.PositiveZ, side * 1.3f);
+            FillFace(cube, CubemapFace.NegativeZ, side * 0.7f);
+            cube.Apply();
+            EditorUtility.SetDirty(cube);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = cube;
+            RenderSettings.reflectionIntensity = 1f;
+        }
+
+        static void FillFace(Cubemap cube, CubemapFace face, Color color)
+        {
+            var pixels = new Color[cube.width * cube.width];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = color;
+            cube.SetPixels(pixels, face);
+        }
+
+        static void BuildLogic(Transform root, Sentinel sentinel, StreetProps props)
+        {
+            Transform logic = Group("Level Logic", root);
+            Transform start = Group("Start Point", logic);
+            start.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        }
+
+        static void BuildPlayer(Scene scene)
+        {
+            var player = new GameObject(PlayerName);
+            SceneManager.MoveGameObjectToScene(player, scene);
+            player.AddComponent<DesktopWalkRig>(); // reused from the Acrophobia level
+
+            GameObject rigPrefab = FindPackagePrefab("OVRCameraRig");
+            GameObject rigGo;
+            if (rigPrefab != null)
+            {
+                rigGo = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, player.transform);
+            }
+            else
+            {
+                Debug.LogWarning(LogTag + "OVRCameraRig prefab not found in the Meta XR SDK; building the rig from components.");
+                rigGo = new GameObject("OVRCameraRig");
+                rigGo.transform.SetParent(player.transform, false);
+                rigGo.AddComponent<OVRCameraRig>();
+                rigGo.AddComponent<OVRManager>();
+            }
+            var rig = rigGo.GetComponent<OVRCameraRig>();
+            rig.EnsureGameObjectIntegrity();
+
+            // Floor-level tracking: the player's real height is their height in the level.
+            var manager = rigGo.GetComponentInChildren<OVRManager>(true);
+            if (manager != null)
+            {
+                var so = new SerializedObject(manager);
+                SerializedProperty origin = so.FindProperty("_trackingOriginType");
+                if (origin != null && origin.propertyType == SerializedPropertyType.Enum)
+                {
+                    int index = System.Array.IndexOf(origin.enumNames, "FloorLevel");
+                    if (index >= 0) origin.enumValueIndex = index;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+
+            foreach (Camera cam in rigGo.GetComponentsInChildren<Camera>(true))
+            {
+                cam.nearClipPlane = 0.05f; // the giant's hands come very close at the end
+                cam.farClipPlane = 3000f;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(cam);
+            }
+
+            GameObject controllerPrefab = FindPackagePrefab("OVRControllerPrefab");
+            if (controllerPrefab != null)
+            {
+                AddController(controllerPrefab, rig.leftControllerAnchor, "LTouch");
+                AddController(controllerPrefab, rig.rightControllerAnchor, "RTouch");
+            }
+            else
+            {
+                Debug.LogWarning(LogTag + "OVRControllerPrefab not found; the player will have no visible controllers.");
+            }
+        }
+
+        static void AddController(GameObject prefab, Transform anchor, string side)
+        {
+            if (anchor == null || anchor.GetComponentInChildren<Renderer>(true) != null) return;
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, anchor);
+            Component helper = model.GetComponent("OVRControllerHelper");
+            if (helper == null) return;
+            var so = new SerializedObject(helper);
+            SerializedProperty controller = so.FindProperty("m_controller");
+            if (controller == null || controller.propertyType != SerializedPropertyType.Enum) return;
+            int index = System.Array.IndexOf(controller.enumNames, side);
+            if (index < 0) return;
+            controller.enumValueIndex = index;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static GameObject FindPackagePrefab(string name)
+        {
+            var direct = AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.meta.xr.sdk.core/Prefabs/" + name + ".prefab");
+            if (direct != null) return direct;
+            foreach (string guid in AssetDatabase.FindAssets(name + " t:Prefab", new[] { "Packages" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (Path.GetFileNameWithoutExtension(path) == name) return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            }
+            return null;
+        }
+
+        // ------------------------------------------------------------------ textures, meshes, materials
+
+        static void CreateTextures()
+        {
+            tSoft = SaveTexture("SoftBlob", MakeTexture(64, 64, true, (x, y) =>
+            {
+                float dx = (x + 0.5f) / 32f - 1f, dy = (y + 0.5f) / 32f - 1f;
+                float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                return new Color(1f, 1f, 1f, a * a * (3f - 2f * a));
+            }));
+            // Paving slabs: one texture tile = 2 x 2 slabs of 1 m.
+            tPaving = SaveTexture("Paving", MakeTexture(128, 128, false, (x, y) =>
+            {
+                float u = x / 128f, v = y / 128f;
+                float n = Mathf.PerlinNoise(u * 9f, v * 9f) * 0.6f + Mathf.PerlinNoise(u * 40f, v * 40f) * 0.4f;
+                float g = Mathf.Lerp(0.62f, 0.86f, n);
+                int sx = x / 64, sy = y / 64;
+                g *= 0.94f + 0.06f * ((sx * 7 + sy * 3) % 3) / 2f; // slabs differ slightly in tone
+                bool joint = x % 64 < 2 || y % 64 < 2;
+                if (joint) g *= 0.45f;
+                return new Color(g, g * 0.98f, g * 0.97f, 1f);
+            }));
+        }
+
+        delegate Color PixelFunc(int x, int y);
+
+        static Texture2D MakeTexture(int width, int height, bool alpha, PixelFunc pixel)
+        {
+            var tex = new Texture2D(width, height, alpha ? TextureFormat.RGBA32 : TextureFormat.RGB24, true);
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    pixels[y * width + x] = pixel(x, y);
+            tex.SetPixels(pixels);
+            tex.Apply(true);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 4;
+            return tex;
+        }
+
+        static Texture2D SaveTexture(string name, Texture2D tex)
+        {
+            string path = TexDir + "/" + name + ".asset";
+            tex.name = name;
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(tex, existing);
+                Object.DestroyImmediate(tex);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+            AssetDatabase.CreateAsset(tex, path);
+            return tex;
+        }
+
+        static Mesh SaveMesh(string name, Mesh mesh)
+        {
+            string path = MeshDir + "/" + name + ".asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null)
+            {
+                existing.Clear();
+                EditorUtility.CopySerialized(mesh, existing);
+                Object.DestroyImmediate(mesh);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        static void CreateMaterials()
+        {
+            mSky = Custom("Sky_OvercastDusk", "Outlastaphobia/Dusk Sky");
+            mSky.SetColor("_ZenithColor", new Color(0.03f, 0.04f, 0.09f));
+            mSky.SetColor("_MidColor", new Color(0.15f, 0.14f, 0.23f));
+            mSky.SetColor("_HorizonColor", new Color(0.62f, 0.36f, 0.3f));
+            mSky.SetColor("_GroundColor", FogColor);
+            mSky.SetVector("_SunDir", SunDir);
+            mSky.SetColor("_SunColor", new Color(1f, 0.6f, 0.38f));
+            mSky.SetFloat("_SunSize", 0.03f);
+            mSky.SetColor("_CloudColor", new Color(0.33f, 0.24f, 0.29f));
+            mSky.SetFloat("_CloudAmount", 0.75f);
+            mSky.SetFloat("_StarBrightness", 0.35f);
+
+            // Windows sized for giants: 7 m wide cells, 8 m floors. Few lit: the city is nearly deserted.
+            mCity = Custom("City_GiantBuildings", "Outlastaphobia/City Building");
+            mCity.SetVector("_WindowSize", new Vector4(7f, 8f, 0, 0));
+            mCity.SetVector("_WindowFill", new Vector4(0.55f, 0.55f, 0, 0));
+            mCity.SetFloat("_LitFraction", 0.1f);
+            mCity.SetFloat("_LightBoost", 1.0f);
+            mCity.SetColor("_RoofColor", new Color(0.05f, 0.05f, 0.06f));
+            SetSun(mCity);
+
+            mGround = Custom("City_Streets", "Outlastaphobia/City Ground");
+            mGround.SetFloat("_BlockSize", BlockSize);
+            mGround.SetFloat("_StreetWidth", StreetWidth);
+            mGround.SetVector("_GridOffset", new Vector4(BlockSize / 2f, CityBlockZOffset + BlockSize / 2f, 0, 0));
+            mGround.SetFloat("_CarDensity", 0f); // no traffic: nobody else is out
+            mGround.SetVector("_SiteRect", new Vector4(0f, (PlazaNearZ + PlazaFarZ) / 2f, PlazaHalfX, (PlazaFarZ - PlazaNearZ) / 2f));
+            mGround.SetColor("_SiteColor", new Color(0.1f, 0.1f, 0.11f));
+
+            mPaving = Lit("Plaza_Paving", new Color(0.55f, 0.54f, 0.56f), 0.18f, 0f, null, tPaving);
+            mPaving.SetTextureScale("_BaseMap", new Vector2((PlazaHalfX * 2f + 24f) / 2f, (PlazaFarZ - PlazaNearZ + 4f) / 2f));
+
+            // The giant's skin: pale, dusty, stone-like. Both faces are drawn, so the inside of the closing
+            // hands is visible from where the player stands.
+            mSkin = Lit("Sentinel_Skin", new Color(0.66f, 0.62f, 0.57f), 0.12f);
+            mSkin.SetFloat("_Cull", 0f);
+            mSkin.doubleSidedGI = true;
+            mEye = Lit("Sentinel_Eye", new Color(0.95f, 0.92f, 0.85f), 0.7f, 0f, new Color(0.9f, 0.85f, 0.7f) * 0.6f);
+            mPupil = Lit("Sentinel_Pupil", new Color(0.02f, 0.02f, 0.02f), 0.8f);
+            mMouth = Lit("Sentinel_Mouth", new Color(0.08f, 0.05f, 0.05f), 0.1f);
+
+            mMetal = Lit("Street_Metal", new Color(0.16f, 0.17f, 0.18f), 0.45f, 0.4f);
+            mGlass = Lit("Shelter_Glass", new Color(0.16f, 0.2f, 0.24f), 0.9f, 0.1f);
+            mWood = Lit("Bench_Wood", new Color(0.42f, 0.3f, 0.2f), 0.2f);
+            mBollard = Lit("Bollard_Paint", new Color(0.72f, 0.62f, 0.2f), 0.3f);
+            mLampOn = Lit("Lamp_On", new Color(1f, 0.92f, 0.78f), 0.2f, 0f, new Color(1.6f, 1.3f, 0.9f));
+            mHalo = Sprite("Sprite_LampHalo", tSoft, new Color(1f, 0.8f, 0.55f, 0.45f), true, true);
+
+            mFade = Custom("Overlay_Fade", "Outlastaphobia/Overlay Color");
+            mFade.SetColor("_Color", new Color(0, 0, 0, 0));
+            mFade.renderQueue = 4000;
+            mBackdrop = Custom("Overlay_MessageBackdrop", "Outlastaphobia/Overlay Color");
+            mBackdrop.SetColor("_Color", new Color(0.02f, 0.02f, 0.04f, 0.8f));
+            mBackdrop.renderQueue = 4003;
+
+            string textPath = MatDir + "/Text_Overlay.mat";
+            Material fontMaterial = TMP_Settings.defaultFontAsset.material;
+            mTextOverlay = AssetDatabase.LoadAssetAtPath<Material>(textPath);
+            if (mTextOverlay == null)
+            {
+                mTextOverlay = new Material(fontMaterial);
+                AssetDatabase.CreateAsset(mTextOverlay, textPath);
+            }
+            else
+            {
+                mTextOverlay.CopyPropertiesFromMaterial(fontMaterial);
+            }
+            mTextOverlay.shader = Shader.Find("TextMeshPro/Distance Field Overlay");
+            mTextOverlay.renderQueue = 4004;
+            EditorUtility.SetDirty(mTextOverlay);
+        }
+
+        static void SetSun(Material m)
+        {
+            m.SetVector("_SunDir", SunDir);
+            m.SetColor("_SunColor", SunColor);
+            m.SetColor("_AmbientColor", AmbientShader);
+        }
+
+        static Material Sprite(string name, Texture2D texture, Color color, bool additive, bool billboard)
+        {
+            Material m = Custom(name, "Outlastaphobia/Soft Sprite");
+            m.SetTexture("_BaseMap", texture);
+            m.SetColor("_Color", color);
+            m.SetFloat("_DstBlend", additive ? 1f : 10f);
+            m.SetFloat("_Billboard", billboard ? 1f : 0f);
+            m.SetVector("_Blink", new Vector4(0f, 0.5f, 0f, 0f));
+            return m;
+        }
+
+        static Material Custom(string name, string shaderName)
+        {
+            string path = MatDir + "/" + name + ".mat";
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null) Debug.LogError(LogTag + "Shader not found: " + shaderName);
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else
+            {
+                m.shader = shader;
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material Lit(string name, Color color, float smoothness, float metallic = 0f, Color? emission = null, Texture texture = null)
+        {
+            Material m = Custom(name, "Universal Render Pipeline/Lit");
+            m.SetColor("_BaseColor", color);
+            m.SetFloat("_Smoothness", smoothness);
+            m.SetFloat("_Metallic", metallic);
+            m.SetTexture("_BaseMap", texture);
+            if (emission.HasValue)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission.Value);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else
+            {
+                m.DisableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", Color.black);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+            }
+            return m;
+        }
+
+        // ------------------------------------------------------------------ small building blocks
+        // (Same idea as the Acrophobia builder's helpers, which are private to it.)
+
+        static Transform Group(string name, Transform parent)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        /// <summary>A cube with no collider. 'centre' is a world position.</summary>
+        static GameObject Box(string name, Transform parent, Vector3 centre, Vector3 size, Material material, bool isStatic, bool shadows = true)
+        {
+            GameObject go = Primitive(PrimitiveType.Cube, name, parent);
+            go.transform.position = centre;
+            go.transform.localScale = size;
+            Finish(go, material, isStatic, shadows);
+            return go;
+        }
+
+        /// <summary>A cube with no collider, placed in the parent's local space.</summary>
+        static GameObject LocalBox(string name, Transform parent, Vector3 localPosition, Vector3 size, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Cube, name, parent);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = size;
+            Finish(go, material, false, true);
+            return go;
+        }
+
+        static GameObject Sphere(string name, Transform parent, Vector3 localPosition, Vector3 size, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Sphere, name, parent);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = size;
+            Finish(go, material, false, true);
+            return go;
+        }
+
+        /// <summary>A capsule along the parent's local Y. 'length' includes the rounded ends.</summary>
+        static GameObject Capsule(string name, Transform parent, Vector3 localCentre, float thickness, float length, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Capsule, name, parent);
+            go.transform.localPosition = localCentre;
+            go.transform.localScale = new Vector3(thickness, length / 2f, thickness);
+            Finish(go, material, false, true);
+            return go;
+        }
+
+        static GameObject Beam(string name, Transform parent, Vector3 a, Vector3 b, float thickness, Material material, bool isStatic, bool shadows)
+        {
+            GameObject go = Box(name, parent, (a + b) / 2f, new Vector3(thickness, thickness, Vector3.Distance(a, b)), material, false, shadows);
+            go.transform.rotation = Quaternion.LookRotation(b - a);
+            if (isStatic) GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            return go;
+        }
+
+        static GameObject Cylinder(string name, Transform parent, Vector3 centre, float radius, float height, Quaternion rotation, Material material, bool isStatic, bool shadows = true)
+        {
+            GameObject go = Primitive(PrimitiveType.Cylinder, name, parent); // 2 m tall, 1 m wide
+            go.transform.SetPositionAndRotation(centre, rotation);
+            go.transform.localScale = new Vector3(radius * 2f, height / 2f, radius * 2f);
+            Finish(go, material, isStatic, shadows);
+            return go;
+        }
+
+        /// <summary>A flat quad. With an identity rotation it stands upright, facing -Z. No shadows.</summary>
+        static GameObject Quad(string name, Transform parent, Vector3 centre, Quaternion rotation, Vector2 size, Material material, bool isStatic)
+        {
+            GameObject go = Primitive(PrimitiveType.Quad, name, parent);
+            go.transform.SetPositionAndRotation(centre, rotation);
+            go.transform.localScale = new Vector3(size.x, size.y, 1f);
+            Finish(go, material, isStatic, false);
+            go.GetComponent<Renderer>().receiveShadows = false;
+            return go;
+        }
+
+        static GameObject Primitive(PrimitiveType type, string name, Transform parent)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            return go;
+        }
+
+        static void Finish(GameObject go, Material material, bool isStatic, bool shadows)
+        {
+            var renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (isStatic) GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+        }
+
+        static TextMeshPro Text(string name, Transform parent, Vector3 position, Quaternion rotation, Vector2 size, string text, Color color, float maxFontSize)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            var tmp = go.AddComponent<TextMeshPro>();
+            tmp.rectTransform.sizeDelta = size;
+            tmp.text = text;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 0.05f;
+            tmp.fontSizeMax = maxFontSize;
+            tmp.color = color;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return tmp;
+        }
+
+        static Light NewLight(string name, Transform parent, Vector3 position, LightType type, Color color, float intensity, float range)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            var light = go.AddComponent<Light>();
+            light.type = type;
+            light.color = color;
+            light.intensity = intensity;
+            if (type != LightType.Directional) light.range = range;
+            return light;
+        }
+
+        /// <summary>An AudioSource. spatialBlend 0 = plays in the head, 1 = comes from its position.</summary>
+        static AudioSource Source(string name, Transform parent, Vector3 position, AudioClip clip, bool loop, float spatialBlend, float minDistance, float maxDistance)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = loop;
+            source.playOnAwake = false;
+            source.spatialBlend = spatialBlend;
+            source.dopplerLevel = 0f;
+            if (spatialBlend > 0f)
+            {
+                source.rolloffMode = AudioRolloffMode.Linear;
+                source.minDistance = minDistance;
+                source.maxDistance = Mathf.Max(minDistance + 1f, maxDistance);
+            }
+            return source;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+        }
+    }
+}
