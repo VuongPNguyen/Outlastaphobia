@@ -536,11 +536,45 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             cube.SetPixels(pixels, face);
         }
 
-        static void BuildLogic(Transform root, Sentinel sentinel, StreetProps props)
+        static MegalophobiaLevel BuildLogic(Transform root, Sentinel sentinel, StreetProps props)
         {
             Transform logic = Group("Level Logic", root);
+            var level = logic.gameObject.AddComponent<MegalophobiaLevel>();
+            var fader = logic.gameObject.AddComponent<ScreenFader>(); // reused from the Acrophobia level
+            fader.fadeMaterial = mFade;
+            var detector = logic.gameObject.AddComponent<MotionDetector>();
+            var debug = logic.gameObject.AddComponent<DesktopMotionDebug>();
+            debug.detector = detector;
+
             Transform start = Group("Start Point", logic);
             start.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+            // Large panel for the intro and results; small one low in the view for the countdown.
+            level.message = BuildMessage(logic, "Head Message", new Vector2(1.3f, 0.86f), 0.72f, 1.5f, -0.1f, 3.5f);
+            level.hud = BuildMessage(logic, "Countdown", new Vector2(0.46f, 0.2f), 0.5f, 1.4f, -0.5f, 2f);
+
+            level.startPoint = start;
+            level.sentinel = sentinel;
+            level.detector = detector;
+            level.fader = fader;
+            return level;
+        }
+
+        /// <summary>A head-locked text panel (HeadMessage, reused from the Acrophobia level) drawn over everything.</summary>
+        static HeadMessage BuildMessage(Transform parent, string name, Vector2 size, float maxFont, float distance, float verticalOffset, float followSpeed)
+        {
+            Transform messageRoot = Group(name, parent);
+            var message = messageRoot.gameObject.AddComponent<HeadMessage>();
+            GameObject backdrop = Quad("Backdrop", messageRoot, new Vector3(0f, 0f, 0.02f), Quaternion.identity, size, mBackdrop, false);
+            TextMeshPro label = Text("Text", messageRoot, Vector3.zero, Quaternion.identity, size * 0.9f, "", Color.white, maxFont);
+            label.fontSharedMaterial = mTextOverlay;
+            label.richText = true;
+            message.label = label;
+            message.backdrop = backdrop.GetComponent<Renderer>();
+            message.distance = distance;
+            message.verticalOffset = verticalOffset;
+            message.followSpeed = followSpeed;
+            return message;
         }
 
         static void BuildPlayer(Scene scene)
