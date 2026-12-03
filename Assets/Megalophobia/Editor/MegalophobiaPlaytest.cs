@@ -307,6 +307,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             Check(rig.level != null && rig.walk != null && rig.sentinel != null && rig.detector != null, "scene has the level, desktop rig, Sentinel and detector");
             if (rig.level == null || rig.walk == null || rig.sentinel == null || rig.detector == null) yield break;
             Check(rig.walk.isActiveAndEnabled, "the desktop rig drives the head");
+            Check(rig.level.ambience != null && rig.level.vignette != null && rig.level.bird != null, "atmosphere is wired (ambience, vignette, bird)");
 
             // A headset connected over Link starts XR in Play mode. The desktop rig has already taken the
             // head, but stop XR anyway so nothing from the headset reaches the test.
@@ -400,18 +401,30 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             yield return WalkHead(rig.walk, Vector3.forward, 0.6f, 0.6f);
             Check(rig.level.State == MegalophobiaState.Alert, "walking (0.6 m/s head) alerts the Sentinel");
             Check(rig.level.LastAlertSource == MotionSource.Head && rig.level.AlertCount == 1, "alert came from the head, alert count 1");
+            if (rig.level.bird != null) Check(rig.level.bird.HasFlown, "the bird shrieked and flew off at the alert");
 
+            // Count the giant's steps during the approach, and how strong they were.
+            int steps = 0;
+            float strongest = 0f;
+            Action<Vector3, float> onStep = (p, strength) => { steps++; strongest = Mathf.Max(strongest, strength); };
+            rig.sentinel.Footstep += onStep;
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Approach, 6f, "the approach");
             float lastHeight = rig.sentinel.CurrentHeight;
             bool grewSteadily = true;
+            float darkestEdges = 0f;
             while (rig.level.State == MegalophobiaState.Approach)
             {
                 float h = rig.sentinel.CurrentHeight;
                 if (h < lastHeight - 0.001f) grewSteadily = false;
                 lastHeight = h;
+                if (rig.level.vignette != null) darkestEdges = Mathf.Max(darkestEdges, rig.level.vignette.Intensity);
                 yield return null;
             }
+            rig.sentinel.Footstep -= onStep;
             Check(grewSteadily, "the Sentinel only grows during the approach");
+            Check(steps >= 3 && strongest > 0.6f, "heavy steps during the approach (" + steps + " steps, strongest " + strongest.ToString("0.00") + ")");
+            if (rig.level.vignette != null)
+                Check(darkestEdges > 0.3f, "the edges of the view darken as it comes (" + darkestEdges.ToString("0.00") + ")");
             float ratio = rig.sentinel.CurrentHeight / playerHeight;
             Check(Mathf.Abs(ratio - rig.sentinel.finalHeightMultiplier) < 0.05f, "on arrival the Sentinel is " + ratio.ToString("0.00") + "x the player's height");
 
@@ -427,6 +440,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             rig.level.Retry();
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Endure, 5f, "the second attempt");
             Check(rig.level.AttemptCount == 2 && rig.sentinel.State == SentinelState.Patrolling, "retry: attempt 2, Sentinel back on patrol");
+            if (rig.level.bird != null) Check(!rig.level.bird.HasFlown, "retry: the bird is back on its bollard");
             Check(Mathf.Abs(rig.sentinel.HeightMultiplier - rig.sentinel.patrolHeightMultiplier) < 0.001f, "retry: Sentinel back to patrol size");
             Check(Mathf.Abs(rig.level.RemainingSeconds - rig.level.endureSeconds) < 0.5f, "retry: the countdown starts again from the top");
             yield return PastGrace();

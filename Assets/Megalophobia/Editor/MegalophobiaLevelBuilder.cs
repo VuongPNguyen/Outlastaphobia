@@ -120,8 +120,10 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             EnsureFolder(MeshDir);
             EnsureFolder(AudioDir);
 
+            Dictionary<string, AudioClip> clips = MegalophobiaAudioSynth.EnsureClips(AudioDir, false);
             CreateTextures();
             CreateMaterials();
+            CreateAtmosphereMaterials();
 
             Transform root = new GameObject(RootName).transform;
             SceneManager.MoveGameObjectToScene(root.gameObject, scene);
@@ -130,7 +132,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             StreetProps props = BuildStreetProps(root);
             Sentinel sentinel = BuildSentinel(root);
             BuildLighting(root);
-            BuildLogic(root, sentinel, props);
+            MegalophobiaLevel level = BuildLogic(root, sentinel, props);
+            BuildAtmosphere(root, level, sentinel, props, clips);
             BuildPlayer(scene);
 
             ApplyEnvironment();

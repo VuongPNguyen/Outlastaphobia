@@ -46,6 +46,12 @@ namespace Outlastaphobia.Megalophobia
         public HeadMessage message;
         [Tooltip("Small panel low in the view for the countdown.")]
         public HeadMessage hud;
+        [Tooltip("Optional: sound mix (drone, hum, heartbeat, one-shots).")]
+        public MegalophobiaAmbience ambience;
+        [Tooltip("Optional: darkens the edges of the view as the giant gets closer.")]
+        public EdgeVignette vignette;
+        [Tooltip("Optional: the bird whose shriek gives the player away.")]
+        public StartleBird bird;
 
         [Header("Intro")]
         [Tooltip("Start the countdown straight away, without the intro text (e.g. when the hub already explained the level).")]
@@ -63,6 +69,8 @@ namespace Outlastaphobia.Megalophobia
         public float motionGraceSeconds = 3f;
 
         [Header("Alert")]
+        [Tooltip("Delay between the bird's shriek and the Sentinel starting to turn, in seconds.")]
+        public float shriekToTurnSeconds = 0.35f;
         [Tooltip("Pause between the Sentinel facing the player and starting to come, in seconds.")]
         public float alertPauseSeconds = 0.8f;
 
@@ -140,6 +148,7 @@ namespace Outlastaphobia.Megalophobia
 
             fader.AttachTo(rig.head);
             fader.SetImmediate(1f, Color.black);
+            if (vignette != null) vignette.AttachTo(rig.head);
             if (message != null) message.SetHead(rig.head);
             if (hud != null) hud.SetHead(rig.head);
             detector.Disarm();
@@ -200,6 +209,48 @@ namespace Outlastaphobia.Megalophobia
                     if (stateTime > 1f && AcroInput.ConfirmPressed()) Retry();
                     break;
             }
+            UpdateMood();
+        }
+
+        /// <summary>Sets the sound mix and the vignette from the current state.</summary>
+        void UpdateMood()
+        {
+            float danger = 0f, tension = 0f, edge = 0f;
+            switch (State)
+            {
+                case MegalophobiaState.Intro:
+                    tension = 0.1f;
+                    break;
+                case MegalophobiaState.Endure:
+                {
+                    float progress = endureSeconds > 0f ? 1f - RemainingSeconds / endureSeconds : 1f;
+                    float agitation = detector.InGrace ? 0f : detector.Agitation01;
+                    tension = 0.15f + 0.25f * progress + 0.4f * agitation;
+                    edge = 0.06f + 0.35f * agitation; // the edges darken as the player gets close to moving too much
+                    break;
+                }
+                case MegalophobiaState.Alert:
+                    danger = 0.2f;
+                    tension = 0.75f;
+                    edge = 0.2f;
+                    break;
+                case MegalophobiaState.Approach:
+                    danger = sentinel.Proximity01;
+                    tension = 0.65f + 0.35f * sentinel.Proximity01;
+                    edge = 0.15f + 0.45f * sentinel.Proximity01;
+                    break;
+                case MegalophobiaState.Grab:
+                    danger = 1f;
+                    tension = 1f;
+                    edge = 0.7f;
+                    break;
+                case MegalophobiaState.Lost:
+                case MegalophobiaState.Quit:
+                    tension = 0.2f;
+                    break;
+            }
+            if (ambience != null) ambience.SetTargets(danger, tension);
+            if (vignette != null) vignette.Baseline = edge;
         }
 
         void UpdateEndure()
@@ -227,6 +278,7 @@ namespace Outlastaphobia.Megalophobia
             if (alignPlayerOnBegin && startPoint != null) rig.Align(rig.head.position, rig.head.forward, startPoint);
             MeasurePlayer();
 
+            if (ambience != null) ambience.SetMaster(1f);
             if (!skipIntro && message != null)
             {
                 message.Show(IntroText());
@@ -262,12 +314,16 @@ namespace Outlastaphobia.Megalophobia
 
         IEnumerator CaughtSequence()
         {
-            // Alert: something gave the player away. The Sentinel stops and turns to face them.
+            // Alert: something gave the player away. The bird shrieks and bursts into the air; the Sentinel
+            // stops and turns to face the player.
             SetState(MegalophobiaState.Alert);
             AlertCount++;
             detector.Disarm();
             HideHud();
+            if (bird != null) bird.Startle();
             onAlerted.Invoke();
+            yield return new WaitForSeconds(shriekToTurnSeconds);
+            if (ambience != null) ambience.PlayAlert();
             yield return sentinel.TurnToward(rig.head);
             yield return new WaitForSeconds(alertPauseSeconds);
 
@@ -277,7 +333,10 @@ namespace Outlastaphobia.Megalophobia
 
             // Grab: the hands close around the player and the view goes black.
             SetState(MegalophobiaState.Grab);
+            if (ambience != null) ambience.PlayGrab();
             yield return sentinel.Grab(rig.head, OnGrabProgress);
+            if (ambience != null) ambience.SetMaster(0.25f);
+            if (vignette != null) vignette.Clear();
             if (!grabFading) yield return fader.FadeTo(1f, 0.3f, Color.black);
             yield return new WaitForSeconds(caughtHoldSeconds);
 
@@ -305,6 +364,7 @@ namespace Outlastaphobia.Megalophobia
         {
             if (grabFading || k < grabFadeStart) return;
             grabFading = true;
+            AcroHaptics.Pulse(1f, 0.9f);
             float remaining = Mathf.Max(0.3f, sentinel.grabSeconds * (1f - grabFadeStart));
             fader.FadeTo(1f, remaining, Color.black);
         }
@@ -313,6 +373,8 @@ namespace Outlastaphobia.Megalophobia
         {
             if (message != null) message.Hide();
             sentinel.ResetToPatrol();
+            if (bird != null) bird.ResetToPerch();
+            if (ambience != null) ambience.SetMaster(1f);
             Result = MegalophobiaResult.None;
             yield return new WaitForSeconds(0.4f);
             BeginAttempt(); // the grace time covers the fade-in
@@ -327,6 +389,8 @@ namespace Outlastaphobia.Megalophobia
             detector.Disarm();
             HideHud();
             AcroHaptics.Pulse(0.4f, 0.25f);
+            if (ambience != null) ambience.PlaySuccess();
+            if (vignette != null) vignette.Clear();
 
             if (showResultMessages)
                 message.Show("<size=130%><b>YOU OUTLASTED IT</b></size>\n\n" +
@@ -343,7 +407,9 @@ namespace Outlastaphobia.Megalophobia
             SetState(MegalophobiaState.Quit);
             detector.Disarm();
             HideHud();
+            if (ambience != null) ambience.SetMaster(0f);
             yield return fader.FadeTo(1f, 0.6f, Color.black);
+            if (vignette != null) vignette.Clear();
 
             if (showResultMessages) message.Show("<size=130%><b>You stepped away.</b></size>\n\nThat still took courage.");
             else if (message != null) message.Hide();
