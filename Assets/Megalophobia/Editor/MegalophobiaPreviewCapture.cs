@@ -50,6 +50,17 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
             Vector3 eye = new Vector3(0f, 1.68f, 0f);
             Shot(dir, "street-view", eye, Quaternion.Euler(-4f, 0f, 0f), 80f);
+            // The text as the player sees it: a subtitle, then the big text in the middle at the end.
+            var level = UnityEngine.Object.FindAnyObjectByType<MegalophobiaLevel>();
+            if (level != null && level.subtitle != null && level.message != null)
+            {
+                PoseCaption(level.subtitle, eye, "Pigeons peck around the plaza.\nStartle one, and the giant will hear it.");
+                Shot(dir, "subtitle", eye, Quaternion.Euler(-4f, 0f, 0f), 90f);
+                level.subtitle.label.gameObject.SetActive(false);
+                PoseCaption(level.message, eye, "<size=130%><b>TIME'S UP</b></size>\n<b>YOU OUTLASTED IT</b>\n<size=60%>You stood your ground for 2:00.\nIt noticed you 1 time.</size>");
+                Shot(dir, "result-text", eye, Quaternion.Euler(-4f, 0f, 0f), 90f);
+                level.message.label.gameObject.SetActive(false);
+            }
             if (sentinel != null)
             {
                 // The scene is reloaded from disk afterwards, so posing the Sentinel here changes nothing.
@@ -64,9 +75,25 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 Vector3 vantage = head + toPlayer * (size * 1.5f) + side * (size * 0.6f);
                 Shot(dir, "sentinel-rooftops", vantage, Quaternion.LookRotation(head + Vector3.down * (size * 0.25f) - vantage), 65f);
 
+                // Staring at the player, head tilted, lips parted: seen from the player (zoomed in), then up close.
+                sentinel.PoseStaring(eye, 20f, 7f);
+                Shot(dir, "sentinel-stare", eye, Quaternion.LookRotation(sentinel.HeadPosition - eye), 22f);
+                if (sentinel.rightHand != null)
+                {
+                    Transform hand = sentinel.rightHand.transform;
+                    Vector3 handView = hand.position + (Vector3.up * 0.7f + Flat(eye - hand.position).normalized) * (size * 0.35f);
+                    Shot(dir, "hand-on-roof", handView, Quaternion.LookRotation(hand.position - handView), 55f);
+                }
+
                 // It has arrived, then three moments of the grab, all from the player's eyes.
                 sentinel.PoseArrived(eye);
                 Shot(dir, "sentinel-arrived", eye, Quaternion.LookRotation(sentinel.HeadPosition - eye), 90f);
+                // Its face up close (the hands are spread wide here, out of the way).
+                float big = sentinel.CurrentHeight;
+                Vector3 face = sentinel.HeadPosition;
+                Vector3 front = sentinel.head.forward;
+                Vector3 close = face + front * (big * 0.9f);
+                Shot(dir, "face-close", close, Quaternion.LookRotation(face - close), 50f);
                 sentinel.PoseGrab(eye, 0.45f);
                 Shot(dir, "grab-face", eye, Quaternion.LookRotation(sentinel.HeadPosition - eye), 100f);
                 sentinel.PoseGrab(eye, 0.62f);
@@ -80,6 +107,15 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             // Throw away the posing: reload the saved scene.
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Debug.Log("[Megalophobia] Preview images written to " + dir);
+        }
+
+        static void PoseCaption(HeadCaption caption, Vector3 eye, string text)
+        {
+            caption.transform.SetPositionAndRotation(eye + Vector3.forward * caption.distance + Vector3.up * caption.verticalOffset, Quaternion.identity);
+            caption.label.text = text;
+            caption.label.alpha = 1f;
+            caption.label.gameObject.SetActive(true);
+            caption.label.ForceMeshUpdate();
         }
 
         static Vector3 Flat(Vector3 v)

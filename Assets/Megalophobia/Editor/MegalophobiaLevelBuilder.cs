@@ -40,22 +40,27 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         const float StreetWidth = 40f;
         const float CityBlockZOffset = 60f;
 
-        // The bird sits on top of this bollard.
-        static readonly Vector3 BirdPerch = new Vector3(0.8f, 0.9f, 3.4f);
         static readonly float[] BollardXs = { -1.2f, -0.2f, 0.8f, 1.8f };
         const float BollardZ = 3.4f;
         const float BollardHeight = 0.9f;
 
-        // Patrol route of the Sentinel's head: over the rooftops beyond the far end of the plaza, roughly in
-        // front of the player (210-330 m away). Only x and z matter: it rides on whatever roofs are below.
+        // Patrol route of the Sentinel's head: over the rooftops beyond the far end of the plaza, and round
+        // to the player's right flank and back, so it is sometimes in front and sometimes looming at the
+        // side (about 170-330 m away). Only x and z matter: it rides on whatever roofs are below.
         static readonly Vector3[] PatrolPoints =
         {
             new Vector3(-100f, 0f, 240f),
-            new Vector3(30f, 0f, 215f),
-            new Vector3(120f, 0f, 270f),
-            new Vector3(20f, 0f, 325f),
-            new Vector3(-130f, 0f, 300f),
+            new Vector3(30f, 0f, 205f),
+            new Vector3(150f, 0f, 245f),
+            new Vector3(215f, 0f, 120f),
+            new Vector3(150f, 0f, 300f),
+            new Vector3(-40f, 0f, 320f),
+            new Vector3(-200f, 0f, 190f),
         };
+
+        // Plaza edge kept clear for walking (the head stays inside it).
+        static readonly Vector2 WalkMin = new Vector2(-63f, -17f);
+        static readonly Vector2 WalkMax = new Vector2(63f, 62f);
 
         // Sentinel model, in model units (scale 1). The level scales it to the player's height.
         const float SentinelBaseHeight = 1.78f;
@@ -69,8 +74,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         static readonly Color AmbientShader = new Color(0.17f, 0.18f, 0.27f);
         static readonly Color FogColor = new Color(0.27f, 0.22f, 0.27f);
 
-        static Material mSky, mCity, mGround, mPaving, mSkin, mEye, mPupil, mMouth, mMetal, mGlass, mWood,
-            mLampOn, mHalo, mBollard, mFade, mBackdrop, mTextOverlay;
+        static Material mSky, mCity, mGround, mPaving, mSkin, mEye, mPupil, mMetal, mGlass, mWood,
+            mLampOn, mHalo, mBollard, mConcrete, mSoil, mFade, mBackdrop, mTextOverlay;
         static Texture2D tSoft, tPaving;
 
         // ------------------------------------------------------------------ menu
@@ -329,6 +334,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         {
             public readonly List<Transform> shakeable = new List<Transform>();
             public readonly List<Vector3> dustPoints = new List<Vector3>();
+            /// <summary>Places the pigeon may land (on benches, planters, bollards, a bin, a low wall).</summary>
+            public readonly List<Transform> perches = new List<Transform>();
         }
 
         static StreetProps BuildStreetProps(Transform root)
@@ -359,7 +366,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             // Litter bin.
             Cylinder("Bin", street, new Vector3(-5.3f, 0.45f, 1.1f), 0.26f, 0.9f, Quaternion.identity, mMetal, true);
 
-            // Bollards across the front; the bird perches on one of them.
+            // Bollards across the front.
             Transform bollards = Group("Bollards", street);
             foreach (float x in BollardXs)
                 Cylinder("Bollard", bollards, new Vector3(x, BollardHeight / 2f, BollardZ), 0.09f, BollardHeight, Quaternion.identity, mBollard, true);
@@ -379,7 +386,101 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                     props.shakeable.Add(right);
                 }
             }
+            BuildPlazaFurniture(street, props);
             return props;
+        }
+
+        /// <summary>
+        /// Benches, planters, bollards, a bin and a low wall scattered over the plaza, all human-sized. Each
+        /// has a perch for the pigeon; none is close to the start, so the player has room to move.
+        /// </summary>
+        static void BuildPlazaFurniture(Transform street, StreetProps props)
+        {
+            Transform furniture = Group("Plaza Furniture", street);
+            Transform perches = Group("Pigeon Perches", furniture);
+            void Perch(Vector3 p)
+            {
+                Transform t = Group("Perch " + (props.perches.Count + 1), perches);
+                t.position = p;
+                props.perches.Add(t);
+            }
+
+            Perch(Bench(furniture, new Vector3(-8f, 0f, 13f), 90f));
+            Perch(Bench(furniture, new Vector3(10f, 0f, 21f), -75f));
+            Perch(Bench(furniture, new Vector3(2f, 0f, 47f), 180f));
+            Perch(Planter(furniture, new Vector3(6f, 0f, 9f)));
+            Perch(Planter(furniture, new Vector3(-13f, 0f, 27f)));
+            Perch(Planter(furniture, new Vector3(16f, 0f, 34f)));
+            Perch(Planter(furniture, new Vector3(5f, 0f, -9f)));
+            foreach (float x in new[] { 3f, 4.4f })
+                Cylinder("Bollard", furniture, new Vector3(x, BollardHeight / 2f, 19f), 0.09f, BollardHeight, Quaternion.identity, mBollard, true);
+            Perch(new Vector3(4.4f, BollardHeight, 19f));
+            Cylinder("Bin", furniture, new Vector3(-5f, 0.45f, 31f), 0.26f, 0.9f, Quaternion.identity, mMetal, true);
+            Perch(new Vector3(-5f + 0.2f, 0.9f, 31f));
+            Box("Low Wall", furniture, new Vector3(-3f, 0.28f, 40f), new Vector3(5f, 0.56f, 0.45f), mConcrete, true);
+            Perch(new Vector3(-4.6f, 0.56f, 40f));
+            Perch(Planter(furniture, new Vector3(-19f, 0f, 8f)));
+
+            // More places, all round the start (behind and to the sides too) but never close to it, so the
+            // player has room to move and has to watch where they walk.
+            Perch(Bench(furniture, new Vector3(-24f, 0f, 22f), 90f));
+            Perch(Bench(furniture, new Vector3(22f, 0f, 6f), -90f));
+            Perch(Bench(furniture, new Vector3(-12f, 0f, -12f), 30f));
+            Perch(Bench(furniture, new Vector3(-20f, 0f, 50f), 120f));
+            Perch(Planter(furniture, new Vector3(13f, 0f, -11f)));
+            Perch(Planter(furniture, new Vector3(26f, 0f, 24f)));
+            Perch(Planter(furniture, new Vector3(-28f, 0f, 38f)));
+            Perch(Planter(furniture, new Vector3(18f, 0f, 52f)));
+            Perch(Planter(furniture, new Vector3(-6f, 0f, 58f)));
+            // High up on lamp heads: it watches from above, and still shrieks if the player hurries below.
+            Perch(new Vector3(-11f + 0.9f, 5.36f, 40f));
+            Perch(new Vector3(11f - 0.9f, 5.36f, 66f));
+            // Pecking on the paving.
+            foreach (Vector3 p in new[]
+            {
+                new Vector3(-10f, 0f, -4f), new Vector3(15f, 0f, 2f), new Vector3(-16f, 0f, 17f),
+                new Vector3(19f, 0f, 14f), new Vector3(8f, 0f, 29f), new Vector3(-1f, 0f, 24f),
+                new Vector3(24f, 0f, 40f), new Vector3(-15f, 0f, 43f), new Vector3(9f, 0f, 44f),
+                new Vector3(-30f, 0f, 6f), new Vector3(30f, 0f, -6f), new Vector3(2f, 0f, -14f),
+            })
+                Perch(p);
+        }
+
+        /// <summary>A park bench; returns the pigeon's perch on top of its backrest.</summary>
+        static Vector3 Bench(Transform parent, Vector3 foot, float yaw)
+        {
+            Transform bench = Group("Bench", parent);
+            bench.SetPositionAndRotation(foot, Quaternion.Euler(0f, yaw, 0f));
+            Vector3 W(float x, float y, float z) => bench.TransformPoint(new Vector3(x, y, z));
+            GameObject seat = Box("Seat", bench, W(0f, 0.46f, 0f), new Vector3(1.8f, 0.06f, 0.45f), mWood, false);
+            GameObject back = Box("Backrest", bench, W(0f, 0.8f, -0.24f), new Vector3(1.8f, 0.3f, 0.05f), mWood, false);
+            foreach (float x in new[] { -0.75f, 0.75f })
+            {
+                GameObject leg = Box("Leg", bench, W(x, 0.22f, 0f), new Vector3(0.06f, 0.44f, 0.4f), mMetal, false);
+                leg.transform.rotation = bench.rotation;
+                GameObject post = Box("Post", bench, W(x, 0.66f, -0.24f), new Vector3(0.05f, 0.5f, 0.05f), mMetal, false);
+                post.transform.rotation = bench.rotation;
+            }
+            seat.transform.rotation = back.transform.rotation = bench.rotation;
+            GameObjectUtility.SetStaticEditorFlags(bench.gameObject, StaticEditorFlags.BatchingStatic);
+            return W(0.4f, 0.95f, -0.24f);
+        }
+
+        /// <summary>A square concrete planter with a dead shrub; returns the pigeon's perch on its rim.</summary>
+        static Vector3 Planter(Transform parent, Vector3 foot)
+        {
+            Transform planter = Group("Planter", parent);
+            planter.position = foot;
+            Box("Box", planter, foot + new Vector3(0f, 0.3f, 0f), new Vector3(1.4f, 0.6f, 1.4f), mConcrete, true);
+            Box("Soil", planter, foot + new Vector3(0f, 0.59f, 0f), new Vector3(1.24f, 0.04f, 1.24f), mSoil, true);
+            Transform shrub = Group("Dead Shrub", planter);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 72f * Mathf.Deg2Rad;
+                Vector3 b = foot + new Vector3(0f, 0.6f, 0f);
+                Beam("Twig", shrub, b, b + new Vector3(Mathf.Cos(a) * 0.25f, 0.45f + 0.1f * (i % 2), Mathf.Sin(a) * 0.25f), 0.025f, mSoil, true, true);
+            }
+            return foot + new Vector3(0.62f, 0.6f, -0.62f);
         }
 
         /// <summary>A 5.5 m street lamp whose pivot is at its foot, so it can rock when the ground shakes.</summary>
@@ -416,29 +517,43 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             Transform t = sentinelGo.transform;
             Transform model = Group("Model", t);
 
-            // Head: a skull-like sphere with a heavy brow, a nose, a thin mouth and two pale eyes.
+            // Head: a sculpted, nearly human face (see SentinelSculpt), a jaw that drops open, teeth, and
+            // eyeballs that turn in their sockets.
             Transform head = Group("Head", model);
             head.localPosition = new Vector3(0f, 1.25f, 0f);
-            Sphere("Skull", head, Vector3.zero, new Vector3(0.9f, 1.05f, 0.95f), mSkin);
-            LocalBox("Brow", head, new Vector3(0f, 0.15f, 0.39f), new Vector3(0.56f, 0.07f, 0.12f), mSkin);
-            LocalBox("Nose", head, new Vector3(0f, -0.04f, 0.45f), new Vector3(0.08f, 0.2f, 0.1f), mSkin);
-            LocalBox("Mouth", head, new Vector3(0f, -0.23f, 0.41f), new Vector3(0.26f, 0.035f, 0.05f), mMouth);
+            MeshPart("Face", head, Vector3.zero, SaveMesh("Sentinel_Head", SentinelSculpt.HeadUpper()), mSkin);
+            MeshPart("Upper Teeth", head, Vector3.zero, SaveMesh("Sentinel_TeethUpper", SentinelSculpt.Teeth(true)), mSkin);
+            Transform jaw = Group("Jaw", head);
+            jaw.localPosition = SentinelSculpt.JawPivot;
+            MeshPart("Jaw", jaw, Vector3.zero, SaveMesh("Sentinel_Jaw", SentinelSculpt.Jaw()), mSkin);
+            MeshPart("Lower Teeth", jaw, Vector3.zero, SaveMesh("Sentinel_TeethLower", SentinelSculpt.Teeth(false)), mSkin);
+
+            Mesh eyeMesh = SaveMesh("Sentinel_Eyeball", SentinelSculpt.Eyeball());
             var eyes = new List<Renderer>();
-            foreach (float x in new[] { -0.17f, 0.17f })
+            var eyeballs = new List<Transform>();
+            foreach (float side in new[] { -1f, 1f })
             {
-                GameObject eye = Sphere(x < 0 ? "Eye_L" : "Eye_R", head, new Vector3(x, 0.05f, 0.41f), new Vector3(0.15f, 0.11f, 0.1f), mEye); // proud of the skull, so they always show
-                eyes.Add(eye.GetComponent<Renderer>());
-                Sphere(x < 0 ? "Pupil_L" : "Pupil_R", head, new Vector3(x, 0.05f, 0.465f), new Vector3(0.05f, 0.05f, 0.02f), mPupil);
+                Vector3 c = SentinelSculpt.EyeCentre;
+                Transform eye = Group(side < 0 ? "Eye_L" : "Eye_R", head);
+                eye.localPosition = new Vector3(c.x * side, c.y, c.z);
+                GameObject ball = MeshPart("Eyeball", eye, Vector3.zero, eyeMesh, mEye);
+                eyes.Add(ball.GetComponent<Renderer>());
+                eyeballs.Add(eye);
             }
 
-            // Hands float either side of the head, palms turned in and a little forward.
-            // Hands float beside the jaw, close to the face, so at this size they stay above most rooftops.
-            SentinelHand left = BuildHand("Hand_L", model, -1f, new Vector3(-0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(1f, 0f, 0.7f), Vector3.up));
-            SentinelHand right = BuildHand("Hand_R", model, 1f, new Vector3(0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(-1f, 0f, 0.7f), Vector3.up));
+            // Hands rest beside the jaw; the Sentinel moves them onto the roofs at once.
+            var fingerMeshes = new Mesh[5, 3];
+            for (int f = 0; f < 5; f++)
+                for (int seg = 0; seg < 3; seg++)
+                    fingerMeshes[f, seg] = SaveMesh("Sentinel_Finger" + f + "_" + seg, SentinelSculpt.FingerSegment(f, seg));
+            SentinelHand left = BuildHand("Hand_L", model, -1f, new Vector3(-0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(1f, 0f, 0.7f), Vector3.up), fingerMeshes);
+            SentinelHand right = BuildHand("Hand_R", model, 1f, new Vector3(0.62f, 0.78f, 0.38f), Quaternion.LookRotation(new Vector3(-1f, 0f, 0.7f), Vector3.up), fingerMeshes);
 
             var sentinel = sentinelGo.AddComponent<Sentinel>();
             sentinel.model = model;
             sentinel.head = head;
+            sentinel.jaw = jaw;
+            sentinel.eyeballs = eyeballs.ToArray();
             sentinel.leftHand = left;
             sentinel.rightHand = right;
             sentinel.eyes = eyes.ToArray();
@@ -446,6 +561,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             sentinel.baseHeight = SentinelBaseHeight;
             sentinel.patrolHeightMultiplier = PatrolMultiplier;
             sentinel.finalHeightMultiplier = FinalMultiplier;
+            sentinel.headHalfHeight = (SentinelSculpt.HeadTop - SentinelSculpt.HeadBottom) / 2f;
             sentinel.city = cityHeights;
             left.relaxedCurl = right.relaxedCurl = 0.04f; // hands rest nearly flat on the roofs
 
@@ -456,50 +572,71 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         }
 
         /// <summary>
-        /// A hand in model units: a palm (fingers along +Y, palm facing +Z), four two-joint fingers and a thumb.
-        /// 'side' is -1 for the left hand and +1 for the right; it puts the thumb on the front edge.
+        /// A hand in model units: a sculpted palm (fingers along +Y, palm facing +Z), four three-joint fingers
+        /// and a thumb. 'side' is -1 for the left hand and +1 for the right; the thumb is on the correct side
+        /// for that hand.
         /// </summary>
-        static SentinelHand BuildHand(string name, Transform parent, float side, Vector3 localPosition, Quaternion localRotation)
+        static SentinelHand BuildHand(string name, Transform parent, float side, Vector3 localPosition, Quaternion localRotation, Mesh[,] fingerMeshes)
         {
             Transform hand = Group(name, parent);
             hand.SetLocalPositionAndRotation(localPosition, localRotation);
-            LocalBox("Palm", hand, new Vector3(0f, 0f, 0f), new Vector3(0.3f, 0.34f, 0.09f), mSkin);
-            LocalBox("Heel", hand, new Vector3(0f, -0.2f, -0.005f), new Vector3(0.24f, 0.1f, 0.08f), mSkin);
+            MeshPart("Palm", hand, Vector3.zero, SaveMesh(side < 0 ? "Sentinel_Palm_L" : "Sentinel_Palm_R", SentinelSculpt.Palm(side)), mSkin);
 
-            var bases = new List<Transform>();
-            var tips = new List<Transform>();
-            float[] xs = { -0.108f, -0.036f, 0.036f, 0.108f };
-            float[] lengths = { 0.2f, 0.25f, 0.27f, 0.23f };
-            for (int i = 0; i < 4; i++)
+            float thumb = SentinelSculpt.ThumbSide(side);
+            var bases = new Transform[5];
+            var mids = new Transform[5];
+            var tips = new Transform[5];
+            for (int f = 0; f < 5; f++)
             {
-                float x = xs[i] * side; // index finger next to the thumb on both hands
-                float len = lengths[side > 0 ? 3 - i : i];
-                Transform b, tip;
-                Finger("Finger " + (i + 1), hand, new Vector3(x, 0.17f, 0f), Quaternion.identity, len, 0.065f, out b, out tip);
-                bases.Add(b);
-                tips.Add(tip);
+                Vector3 basePosition;
+                Quaternion baseRotation;
+                if (f < 4)
+                {
+                    float x = SentinelSculpt.FingerX[f] * thumb;
+                    basePosition = new Vector3(x, SentinelSculpt.KnuckleY, -0.005f);
+                    baseRotation = Quaternion.Euler(0f, 0f, -x * 40f); // fingers fan out a little
+                }
+                else
+                {
+                    Vector3 b = SentinelSculpt.ThumbBase;
+                    basePosition = new Vector3(b.x * thumb, b.y, b.z);
+                    // Splayed out to the side and twisted so it curls in across the palm.
+                    baseRotation = Quaternion.AngleAxis(-SentinelSculpt.ThumbSplay * thumb, Vector3.forward) * Quaternion.AngleAxis(-40f * thumb, Vector3.up);
+                }
+                string label = f < 4 ? new[] { "Index", "Middle", "Ring", "Little" }[f] : "Thumb";
+                Transform b0 = Group(label, hand);
+                b0.SetLocalPositionAndRotation(basePosition, baseRotation);
+                MeshPart("Segment", b0, Vector3.zero, fingerMeshes[f, 0], mSkin);
+                Transform b1 = Group("Middle Joint", b0);
+                b1.localPosition = new Vector3(0f, SentinelSculpt.SegmentLength(f, 0), 0f);
+                MeshPart("Segment", b1, Vector3.zero, fingerMeshes[f, 1], mSkin);
+                Transform b2 = Group("Tip Joint", b1);
+                b2.localPosition = new Vector3(0f, SentinelSculpt.SegmentLength(f, 1), 0f);
+                MeshPart("Segment", b2, Vector3.zero, fingerMeshes[f, 2], mSkin);
+                bases[f] = b0;
+                mids[f] = b1;
+                tips[f] = b2;
             }
-            Transform tb, tt;
-            Finger("Thumb", hand, new Vector3(0.15f * side, -0.07f, 0.03f), Quaternion.Euler(0f, 0f, -48f * side), 0.2f, 0.075f, out tb, out tt);
-            bases.Add(tb);
-            tips.Add(tt);
 
             var h = hand.gameObject.AddComponent<SentinelHand>();
-            h.baseJoints = bases.ToArray();
-            h.tipJoints = tips.ToArray();
+            h.baseJoints = bases;
+            h.midJoints = mids;
+            h.tipJoints = tips;
             return h;
         }
 
-        static void Finger(string name, Transform hand, Vector3 basePosition, Quaternion baseRotation, float length, float thickness,
-            out Transform baseJoint, out Transform tipJoint)
+        /// <summary>A mesh renderer child with no shadows (the sun casts none in this level).</summary>
+        static GameObject MeshPart(string name, Transform parent, Vector3 localPosition, Mesh mesh, Material material)
         {
-            baseJoint = Group(name, hand);
-            baseJoint.SetLocalPositionAndRotation(basePosition, baseRotation);
-            float l0 = length * 0.55f, l1 = length * 0.45f;
-            Capsule("Segment", baseJoint, new Vector3(0f, l0 / 2f, 0f), thickness, l0 + thickness * 0.4f, mSkin);
-            tipJoint = Group("Tip", baseJoint);
-            tipJoint.localPosition = new Vector3(0f, l0, 0f);
-            Capsule("Segment", tipJoint, new Vector3(0f, l1 / 2f, 0f), thickness * 0.9f, l1 + thickness * 0.4f, mSkin);
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return go;
         }
 
         // ------------------------------------------------------------------ lighting, sky, logic, player
@@ -564,36 +701,44 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             var detector = logic.gameObject.AddComponent<MotionDetector>();
             var debug = logic.gameObject.AddComponent<DesktopMotionDebug>();
             debug.detector = detector;
+            var locomotion = logic.gameObject.AddComponent<StickLocomotion>();
+            locomotion.boundsMin = WalkMin;
+            locomotion.boundsMax = WalkMax;
 
             Transform start = Group("Start Point", logic);
             start.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-            // Large panel for the intro and results; small one low in the view for the countdown.
-            level.message = BuildMessage(logic, "Head Message", new Vector2(1.3f, 0.86f), 0.72f, 1.5f, -0.1f, 3.5f);
-            level.hud = BuildMessage(logic, "Countdown", new Vector2(0.46f, 0.2f), 0.5f, 1.4f, -0.5f, 2f);
+            // No panels: big text in the middle of the view (title, alert, result), and subtitles a little
+            // below it (tips, warnings, time left) that fade away after a few seconds.
+            level.message = BuildCaption(logic, "Centre Text", new Vector2(4f, 1.6f), 3.4f, 2.2f, 0.08f, 3f);
+            level.subtitle = BuildCaption(logic, "Subtitles", new Vector2(3.8f, 0.8f), 1.9f, 2.2f, -0.5f, 3.5f);
 
             level.startPoint = start;
             level.sentinel = sentinel;
+            sentinel.orbitCentre = start; // it prowls round the player
             level.detector = detector;
             level.fader = fader;
+            level.locomotion = locomotion;
             return level;
         }
 
-        /// <summary>A head-locked text panel (HeadMessage, reused from the Acrophobia level) drawn over everything.</summary>
-        static HeadMessage BuildMessage(Transform parent, string name, Vector2 size, float maxFont, float distance, float verticalOffset, float followSpeed)
+        /// <summary>Head-locked text with no backdrop (outlined, with a soft shadow), drawn over everything.</summary>
+        static HeadCaption BuildCaption(Transform parent, string name, Vector2 size, float fontSize, float distance, float verticalOffset, float followSpeed)
         {
-            Transform messageRoot = Group(name, parent);
-            var message = messageRoot.gameObject.AddComponent<HeadMessage>();
-            GameObject backdrop = Quad("Backdrop", messageRoot, new Vector3(0f, 0f, 0.02f), Quaternion.identity, size, mBackdrop, false);
-            TextMeshPro label = Text("Text", messageRoot, Vector3.zero, Quaternion.identity, size * 0.9f, "", Color.white, maxFont);
+            Transform root = Group(name, parent);
+            var caption = root.gameObject.AddComponent<HeadCaption>();
+            TextMeshPro label = Text("Text", root, Vector3.zero, Quaternion.identity, size, "", new Color(1f, 0.96f, 0.9f), fontSize);
+            label.enableAutoSizing = false; // the same big size for every line, like subtitles
+            label.fontSize = fontSize;
             label.fontSharedMaterial = mTextOverlay;
             label.richText = true;
-            message.label = label;
-            message.backdrop = backdrop.GetComponent<Renderer>();
-            message.distance = distance;
-            message.verticalOffset = verticalOffset;
-            message.followSpeed = followSpeed;
-            return message;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.gameObject.SetActive(false);
+            caption.label = label;
+            caption.distance = distance;
+            caption.verticalOffset = verticalOffset;
+            caption.followSpeed = followSpeed;
+            return caption;
         }
 
         static void BuildPlayer(Scene scene)
@@ -786,19 +931,20 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             mPaving = Lit("Plaza_Paving", new Color(0.55f, 0.54f, 0.56f), 0.18f, 0f, null, tPaving);
             mPaving.SetTextureScale("_BaseMap", new Vector2((PlazaHalfX * 2f + 24f) / 2f, (PlazaFarZ - PlazaNearZ + 4f) / 2f));
 
-            // The giant's skin: pale, dusty, stone-like. Both faces are drawn, so the inside of the closing
-            // hands is visible from where the player stands.
-            mSkin = Lit("Sentinel_Skin", new Color(0.66f, 0.62f, 0.57f), 0.12f);
-            mSkin.SetFloat("_Cull", 0f);
-            mSkin.doubleSidedGI = true;
-            mEye = Lit("Sentinel_Eye", new Color(0.95f, 0.92f, 0.85f), 0.7f, 0f, new Color(0.9f, 0.85f, 0.7f) * 0.6f);
+            // The giant's skin, teeth and eyes: colour is painted into the sculpted meshes; this shader lights
+            // them like waxy skin, backlit by the low sun. The eyes are wet and shiny; their irises glow when
+            // it is alert (the Sentinel sets _EmissionColor per eye).
+            mSkin = GiantSkin("Sentinel_Skin", 14f, 0.1f, 0.5f);
+            mEye = GiantSkin("Sentinel_Eye", 110f, 1.3f, 0.25f);
+            mEye.SetColor("_EmissionColor", new Color(0.35f, 0.33f, 0.28f) * 0.25f);
             mPupil = Lit("Sentinel_Pupil", new Color(0.02f, 0.02f, 0.02f), 0.8f);
-            mMouth = Lit("Sentinel_Mouth", new Color(0.08f, 0.05f, 0.05f), 0.1f);
 
             mMetal = Lit("Street_Metal", new Color(0.16f, 0.17f, 0.18f), 0.45f, 0.4f);
             mGlass = Lit("Shelter_Glass", new Color(0.16f, 0.2f, 0.24f), 0.9f, 0.1f);
             mWood = Lit("Bench_Wood", new Color(0.42f, 0.3f, 0.2f), 0.2f);
             mBollard = Lit("Bollard_Paint", new Color(0.72f, 0.62f, 0.2f), 0.3f);
+            mConcrete = Lit("Plaza_Concrete", new Color(0.52f, 0.51f, 0.5f), 0.1f);
+            mSoil = Lit("Planter_Soil", new Color(0.2f, 0.16f, 0.13f), 0.05f);
             mLampOn = Lit("Lamp_On", new Color(1f, 0.92f, 0.78f), 0.2f, 0f, new Color(1.6f, 1.3f, 0.9f));
             mHalo = Sprite("Sprite_LampHalo", tSoft, new Color(1f, 0.8f, 0.55f, 0.45f), true, true);
 
@@ -823,7 +969,37 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             }
             mTextOverlay.shader = Shader.Find("TextMeshPro/Distance Field Overlay");
             mTextOverlay.renderQueue = 4004;
+            // No panel behind the text: a dark outline and a soft shadow keep it readable over the sky.
+            mTextOverlay.EnableKeyword("OUTLINE_ON");
+            mTextOverlay.SetFloat("_OutlineWidth", 0.28f);
+            mTextOverlay.SetColor("_OutlineColor", new Color(0f, 0f, 0f, 0.95f));
+            mTextOverlay.SetFloat("_FaceDilate", 0.12f);
+            mTextOverlay.EnableKeyword("UNDERLAY_ON");
+            mTextOverlay.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.7f));
+            mTextOverlay.SetFloat("_UnderlaySoftness", 0.6f);
+            mTextOverlay.SetFloat("_UnderlayDilate", 0.4f);
             EditorUtility.SetDirty(mTextOverlay);
+        }
+
+        static Material GiantSkin(string name, float gloss, float sheen, float wrap)
+        {
+            Material m = Custom(name, "Outlastaphobia/Giant Skin");
+            SetSun(m);
+            m.SetColor("_Tint", Color.white);
+            m.SetColor("_AmbientColor", new Color(0.24f, 0.24f, 0.33f));
+            m.SetColor("_GroundAmbient", new Color(0.17f, 0.13f, 0.13f));
+            m.SetVector("_FillDir", new Vector4(-0.2f, 0.55f, -1f, 0f)); // from the sky over the player
+            m.SetColor("_FillColor", new Color(0.36f, 0.35f, 0.42f));
+            m.SetFloat("_Wrap", wrap);
+            m.SetColor("_ScatterColor", new Color(0.8f, 0.28f, 0.22f));
+            m.SetColor("_RimColor", new Color(1f, 0.6f, 0.45f));
+            m.SetFloat("_RimPower", 3.5f);
+            m.SetFloat("_Gloss", gloss);
+            m.SetFloat("_SpecStrength", sheen);
+            m.SetColor("_EmissionColor", Color.black);
+            m.SetFloat("_Cull", (float)CullMode.Back);
+            m.shaderKeywords = new string[0];
+            return m;
         }
 
         static void SetSun(Material m)

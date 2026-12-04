@@ -12,6 +12,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
     {
         static Material mVignette, mDust, mBird, mBeak;
 
+        /// <summary>How many pigeons perch on the plaza: more of them, more ways to give yourself away.</summary>
+        const int PigeonCount = 6;
+
         static void CreateAtmosphereMaterials()
         {
             // Drawn after the world but before the screen fade (4000) and the text (4003/4004).
@@ -48,8 +51,20 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             ambience.grab = clips["grab_crush"];
             ambience.successChime = clips["success_chime"];
 
-            // ---- The bird on the bollard.
-            StartleBird bird = BuildStartleBird(atmosphere, clips);
+            // ---- The giant's own voice: groans, a slow heavy breath, teeth clicking, fingertips scraping roofs.
+            sentinel.voice = Source("Voice", sentinel.head, sentinel.head.position, null, false, 1f, 140f, 2200f);
+            sentinel.breath = Source("Breath", sentinel.head, sentinel.head.position, clips["giant_breath_loop"], true, 1f, 100f, 1200f);
+            sentinel.breath.volume = 0.8f;
+            sentinel.handAudio = Source("Roof Scrape", audio, sentinel.transform.position, clips["roof_scrape"], true, 1f, 100f, 1500f);
+            sentinel.groans = new[] { clips["giant_groan_a"], clips["giant_groan_b"] };
+            sentinel.inhale = clips["giant_inhale"];
+            sentinel.teethClick = clips["teeth_click"];
+            sentinel.roofScrape = clips["roof_scrape"];
+
+            // ---- The pigeons, each on a random perch somewhere on the plaza (spread out, away from the start).
+            var birds = new List<StartleBird>();
+            for (int i = 0; i < PigeonCount; i++)
+                birds.Add(BuildStartleBird(atmosphere, "Startle Bird " + (i + 1), clips, props.perches, level.startPoint, i));
 
             // ---- Ambient flock circling high over the plaza (BirdFlock, reused from the Acrophobia level).
             Transform flock = Group("Ambient Birds", atmosphere);
@@ -101,15 +116,15 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
             level.ambience = ambience;
             level.vignette = vignette;
-            level.bird = bird;
+            level.birds = birds.ToArray();
         }
 
-        /// <summary>A pigeon-sized bird on top of a bollard, facing across the player's view.</summary>
-        static StartleBird BuildStartleBird(Transform parent, Dictionary<string, AudioClip> clips)
+        /// <summary>A pigeon that lands on one of 'perches' (picked at random each attempt, away from the start).</summary>
+        static StartleBird BuildStartleBird(Transform parent, string name, Dictionary<string, AudioClip> clips, List<Transform> perches, Transform start, int index)
         {
-            Transform birdRoot = Group("Startle Bird", parent);
-            birdRoot.position = BirdPerch;
-            birdRoot.rotation = Quaternion.Euler(0f, -110f, 0f); // side-on to the player, so it reads as a bird
+            Transform birdRoot = Group(name, parent);
+            birdRoot.position = perches.Count > 0 ? perches[(index * 5) % perches.Count].position : new Vector3(index * 3f, 0f, 10f);
+            birdRoot.rotation = Quaternion.Euler(0f, -110f, 0f);
 
             Transform visual = Group("Visual", birdRoot);
             visual.localPosition = new Vector3(0f, 0.075f, 0f);
@@ -135,7 +150,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 wings[i] = wing;
             }
 
-            AudioSource voice = Source("Voice", birdRoot, birdRoot.position, null, false, 1f, 1.5f, 60f);
+            AudioSource voice = Source("Voice", birdRoot, birdRoot.position, null, false, 1f, 2f, 45f);
             voice.transform.localPosition = new Vector3(0f, 0.1f, 0f);
 
             var bird = birdRoot.gameObject.AddComponent<StartleBird>();
@@ -147,7 +162,11 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             bird.screech = clips["bird_screech"];
             bird.chirp = clips["bird_chirp"];
             bird.flutter = clips["wing_flutter"];
-            bird.flyDirection = new Vector3(0.6f, 0f, 1f); // off towards the giant
+            bird.flyDirection = new Vector3(0.6f, 0f, 1f); // only used if it is startled without a reason
+            bird.perches = perches.ToArray();
+            bird.avoid = start;
+            bird.minDistance = 10f;
+            bird.spacing = 8f;
             return bird;
         }
 

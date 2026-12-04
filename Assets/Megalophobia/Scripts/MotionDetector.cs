@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Outlastaphobia.Megalophobia
 {
-    public enum MotionSource { None, Head, LeftHand, RightHand, HeadTurn }
+    public enum MotionSource { None, Head, LeftHand, RightHand, HeadTurn, NearBird }
 
     /// <summary>
     /// Watches the head and both hands and decides when the player has "moved".

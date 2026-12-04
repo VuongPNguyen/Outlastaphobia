@@ -3,9 +3,10 @@
 // Command line (exits with 0 on success, 1 on failure):
 //   Unity -batchmode -projectPath <project> -executeMethod Outlastaphobia.Megalophobia.EditorTools.MegalophobiaPlaytest.RunFromCommandLine
 // It enters Play mode, drives the desktop rig's head from code (DesktopWalkRig.scripted) and checks that
-// every path through the level behaves: standing still wins, moving gets you caught, retrying works,
-// small or brief movements and head turns are ignored, tracking jumps are ignored, quitting works, and the
-// "caught counts as win" rule. Timings are shortened for the test; nothing in the scene is saved.
+// every path through the level behaves: walking about far from the pigeon is fine, creeping up on it is
+// fine, moving quickly near it (head or hand) or coming right up to it gets you caught, retrying puts you
+// back at the start with the pigeon on a new perch, outlasting the countdown wins, quitting works, the
+// "caught counts as win" rule, the original "any movement" rule, and the Sentinel's stares and hand gestures. Timings are shortened for the test; nothing in the scene is saved.
 // If a headset is connected (e.g. over Link), XR is shut down for the test so the desktop rig is used.
 
 using System;
@@ -36,7 +37,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         // Each scenario runs in its own Play session, starting the scene the normal way. (Loading the scene
         // again from inside Play mode would not do: the desktop rig only takes over when the scene is the
         // one Play mode started in.)
-        static readonly Func<IEnumerator>[] Scenarios = { DefaultRules, CaughtCountsAsWin, QuitDuringCountdown, QuitAfterCaught };
+        static readonly Func<IEnumerator>[] Scenarios = { DefaultRules, SentinelBehaviour, CaughtCountsAsWin, AnyMovementRule, QuitDuringCountdown, QuitAfterCaught };
 
         static readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
         static bool started;
@@ -296,7 +297,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         static Rig rig;
 
         /// <summary>Loads the scene fresh, shortens the timings and waits for the countdown to start.</summary>
-        static IEnumerator Setup(bool caughtCountsAsWin)
+        static IEnumerator Setup(bool caughtCountsAsWin, bool anyMovementAlerts = false, float endureSeconds = 8f)
         {
             yield return null;
             rig = new Rig
@@ -317,7 +318,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 if (cameraRig != null) cameraRig.enabled = false;
             }
             Check(rig.walk.isActiveAndEnabled, "the desktop rig drives the head");
-            Check(rig.level.ambience != null && rig.level.vignette != null && rig.level.bird != null, "atmosphere is wired (ambience, vignette, bird)");
+            Check(rig.level.ambience != null && rig.level.vignette != null && rig.level.birds != null && rig.level.birds.Length >= 4 && rig.level.subtitle != null && rig.level.message != null,
+                "atmosphere is wired (ambience, vignette, " + (rig.level.birds != null ? rig.level.birds.Length : 0) + " pigeons, subtitles)");
 
             // A headset connected over Link starts XR in Play mode. The desktop rig has already taken the
             // head, but stop XR anyway so nothing from the headset reaches the test.
@@ -332,7 +334,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             rig.walk.scripted = true;
             rig.level.introSeconds = 0.6f;
             rig.level.introMinSeconds = 0.3f;
-            rig.level.endureSeconds = 8f;
+            rig.level.endureSeconds = endureSeconds;
+            rig.level.anyMovementAlerts = anyMovementAlerts;
             rig.level.motionGraceSeconds = 1f;
             rig.level.caughtHoldSeconds = 0.4f;
             rig.level.returnSceneName = "";
@@ -352,38 +355,91 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
         static IEnumerator PastGrace()
         {
-            yield return WaitFor(() => !rig.detector.InGrace, 5f, "the grace time to end");
+            yield return Wait(rig.level.motionGraceSeconds + 0.3f);
+        }
+
+        static Transform Head => rig.level.PlayerHead;
+
+        static Vector3 Flat(Vector3 v)
+        {
+            return new Vector3(v.x, 0f, v.z);
+        }
+
+        /// <summary>The pigeon the scenarios walk up to (the others are spread out, at least a few metres away).</summary>
+        static StartleBird Bird => rig.level.birds[0];
+
+        static float BirdDistance => Flat(Bird.transform.position - Head.position).magnitude;
+
+        /// <summary>Puts the head at a world position at once (a tracking jump: the level must ignore it).</summary>
+        static void JumpTo(Vector3 world)
+        {
+            Vector3 local = Head.parent.InverseTransformPoint(world);
+            rig.walk.headLocalPosition = new Vector3(local.x, 0f, local.z);
+        }
+
+        /// <summary>Jumps the head to 'distance' metres from the pigeon, on the start's side, and lets it settle.</summary>
+        static IEnumerator JumpNearBird(float distance)
+        {
+            Vector3 bird = Bird.transform.position;
+            Vector3 away = Flat(rig.level.startPoint.position - bird);
+            if (away.sqrMagnitude < 0.01f) away = Vector3.back;
+            JumpTo(bird + away.normalized * distance);
+            yield return Wait(0.5f);
+        }
+
+        /// <summary>Walks the head through the world, in a direction worked out every frame.</summary>
+        static IEnumerator WalkWorld(Func<Vector3> direction, float speed, float seconds, Func<bool> stopWhen = null)
+        {
+            float until = Time.time + seconds;
+            while (Time.time < until)
+            {
+                if (stopWhen != null && stopWhen()) yield break;
+                Vector3 d = Flat(direction());
+                if (d.sqrMagnitude > 1e-6f)
+                    rig.walk.headLocalPosition += Head.parent.InverseTransformDirection(d.normalized) * (speed * Time.deltaTime);
+                yield return null;
+            }
+        }
+
+        static Vector3 TowardBird()
+        {
+            return Bird.transform.position - Head.position;
         }
 
         // ------------------------------------------------------------------ scenarios
 
         static IEnumerator DefaultRules()
         {
-            Debug.Log(Tag + "--- Scenario: default rules (move -> caught -> retry -> still -> win)");
-            yield return Setup(false);
+            Debug.Log(Tag + "--- Scenario: default rules (walk about, creep, startle the pigeon -> caught -> retry -> outlast -> win)");
+            yield return Setup(false, false, 25f); // long enough for all the walking about
             if (rig.level == null) yield break;
 
             Check(rig.level.State == MegalophobiaState.Endure && rig.level.AttemptCount == 1, "countdown started (attempt 1)");
-            Check(rig.detector.Armed && rig.detector.InGrace, "detector armed, in its grace time");
+            Check(!rig.detector.Armed, "the any-movement detector is off under the default rule");
             float playerHeight = rig.level.PlayerHeight;
             Check(playerHeight > 1.5f && playerHeight < 2.0f, "player height measured from the head (" + playerHeight.ToString("0.00") + " m)");
             Check(Mathf.Abs(rig.sentinel.CurrentHeight - playerHeight * rig.sentinel.patrolHeightMultiplier) < 0.05f,
                 "Sentinel is " + rig.sentinel.patrolHeightMultiplier + "x the player while patrolling");
-
-            // Moving during the grace time is ignored.
-            yield return WalkHead(rig.walk, Vector3.right, 0.6f, 0.4f);
-            Check(rig.level.State == MegalophobiaState.Endure, "moving during the grace time is ignored");
+            StartleBird bird = Bird;
+            float closest = float.MaxValue;
+            var perchesUsed = new System.Collections.Generic.HashSet<int>();
+            foreach (StartleBird b in rig.level.birds)
+            {
+                closest = Mathf.Min(closest, Flat(b.transform.position - rig.level.startPoint.position).magnitude);
+                perchesUsed.Add(b.PerchIndex);
+            }
+            Check(bird.PerchIndex >= 0 && closest >= bird.minDistance - 0.01f && perchesUsed.Count == rig.level.birds.Length,
+                rig.level.birds.Length + " pigeons on different perches, the nearest " + closest.ToString("0.0") + " m from the start");
+            Check(rig.sentinel.watchTarget == Head, "the Sentinel knows where the player's head is (to stare at it)");
+            float giantDistance = Flat(rig.sentinel.HeadPosition - Head.position).magnitude;
+            Check(giantDistance > 40f && giantDistance < 230f, "the Sentinel prowls close round the player (" + giantDistance.ToString("0") + " m away)");
             yield return PastGrace();
+            Check(rig.level.subtitle.Visible && rig.level.subtitle.Text.Length > 0, "the rules come up as a subtitle (\"" + rig.level.subtitle.Text.Split('\n')[0] + "\")");
 
             Transform root = rig.level.PlayerRigRoot;
-            Vector3 rootPosition = root.position;
-            Quaternion rootRotation = root.rotation;
 
-            // Standing still (a centimetre of sway) never counts.
-            yield return Sway(rig.walk, 2f);
-            Check(rig.level.State == MegalophobiaState.Endure, "natural sway while standing still is ignored");
-
-            // Turning the head does not count by default.
+            // Standing, swaying, looking round: nothing happens.
+            yield return Sway(rig.walk, 1.5f);
             float yaw0 = rig.walk.yaw;
             float until = Time.time + 1f;
             while (Time.time < until)
@@ -392,26 +448,32 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 yield return null;
             }
             rig.walk.yaw = yaw0;
-            Check(rig.level.State == MegalophobiaState.Endure, "turning the head (180 deg/s) is ignored by default");
+            Check(rig.level.State == MegalophobiaState.Endure, "swaying and turning the head are ignored");
 
-            // A hand below its threshold, and a hand above it for less than the sustain time, are ignored.
-            rig.detector.InjectMotion(MotionSource.RightHand, rig.detector.handSpeedThreshold * 0.8f, 1f);
+            // Walking briskly and waving a hand, far from the pigeon: nothing happens.
+            yield return WalkWorld(() => -TowardBird(), 1.1f, 2f);
+            rig.detector.InjectMotion(MotionSource.RightHand, 2f, 1f);
             yield return Wait(1.2f);
-            Check(rig.level.State == MegalophobiaState.Endure, "hand moving below its threshold is ignored");
-            rig.detector.InjectMotion(MotionSource.LeftHand, 2f, rig.detector.sustainSeconds * 0.4f);
-            yield return Wait(0.5f);
-            Check(rig.level.State == MegalophobiaState.Endure, "a very short hand jerk (under the sustain time) is ignored");
+            Check(rig.level.State == MegalophobiaState.Endure && rig.level.BirdNervous01 < 0.01f,
+                "walking (1.1 m/s) and waving a hand far from the pigeon (" + BirdDistance.ToString("0.0") + " m) are ignored");
 
-            // A tracking jump (the head teleports 2 m in one frame) is ignored.
-            rig.walk.headLocalPosition += new Vector3(2f, 0f, 0f);
-            yield return Wait(0.6f);
-            Check(rig.level.State == MegalophobiaState.Endure, "a tracking jump (2 m in one frame) is ignored");
+            // A tracking jump to 3.5 m from it is ignored; standing that close makes it a little nervous.
+            yield return JumpNearBird(3.5f);
+            Check(rig.level.State == MegalophobiaState.Endure, "a tracking jump to 3.5 m from the pigeon is ignored");
+            Check(rig.level.BirdNervous01 > 0.05f && bird.Nervous01 > 0.05f, "standing 3.5 m from the pigeon makes it nervous (" + rig.level.BirdNervous01.ToString("0.00") + ")");
 
-            // A real step: the head moves at 0.6 m/s.
-            yield return WalkHead(rig.walk, Vector3.forward, 0.6f, 0.6f);
-            Check(rig.level.State == MegalophobiaState.Alert, "walking (0.6 m/s head) alerts the Sentinel");
+            // Creeping up on it slowly (0.3 m/s) to 1.7 m is fine.
+            yield return WalkWorld(TowardBird, 0.3f, 6f, () => BirdDistance <= 1.7f);
+            Check(rig.level.State == MegalophobiaState.Endure, "creeping up to " + BirdDistance.ToString("0.0") + " m at 0.3 m/s does not startle it (state " + rig.level.State + ", source " + rig.level.LastAlertSource + ", head speed " + rig.level.HeadWorldSpeed.ToString("0.00") + ")");
+            Check(rig.level.BirdNervous01 > 0.3f, "...but it is very nervous (" + rig.level.BirdNervous01.ToString("0.00") + ")");
+
+            // A quick step beside it startles it.
+            Vector3 rootPosition = root.position;
+            Quaternion rootRotation = root.rotation;
+            yield return WalkWorld(() => Vector3.Cross(Vector3.up, TowardBird()), 1.0f, 0.8f, () => rig.level.State != MegalophobiaState.Endure);
+            Check(rig.level.State == MegalophobiaState.Alert, "a quick step (1 m/s) near the pigeon alerts the Sentinel");
             Check(rig.level.LastAlertSource == MotionSource.Head && rig.level.AlertCount == 1, "alert came from the head, alert count 1");
-            if (rig.level.bird != null) Check(rig.level.bird.HasFlown, "the bird shrieked and flew off at the alert");
+            Check(rig.level.StartledBird != null && rig.level.StartledBird.HasFlown, "the pigeon shrieked and flew off");
 
             // Count the giant's steps during the approach, and how strong they were.
             int steps = 0;
@@ -437,6 +499,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 Check(darkestEdges > 0.3f, "the edges of the view darken as it comes (" + darkestEdges.ToString("0.00") + ")");
             float ratio = rig.sentinel.CurrentHeight / playerHeight;
             Check(Mathf.Abs(ratio - rig.sentinel.finalHeightMultiplier) < 0.05f, "on arrival the Sentinel is " + ratio.ToString("0.00") + "x the player's height");
+            Check(rig.sentinel.jaw == null || rig.sentinel.jaw.localEulerAngles.x > 8f, "its jaw has dropped open (" + (rig.sentinel.jaw != null ? rig.sentinel.jaw.localEulerAngles.x.ToString("0.0") : "-") + " deg)");
 
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Lost, 10f, "being caught");
             Check(rig.level.Result == MegalophobiaResult.Lose && caughtCount == 1, "caught: Result is Lose and onCaught fired");
@@ -445,43 +508,117 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             Check(Vector3.Distance(root.position, rootPosition) < 0.0001f && Quaternion.Angle(root.rotation, rootRotation) < 0.01f,
                 "the player rig never moved or turned during the alert, approach and grab");
 
-            // Try again.
+            // Try again: back at the start, the pigeon on a different perch.
+            int firstPerch = bird.PerchIndex;
             yield return Wait(1.2f);
             rig.level.Retry();
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Endure, 5f, "the second attempt");
             Check(rig.level.AttemptCount == 2 && rig.sentinel.State == SentinelState.Patrolling, "retry: attempt 2, Sentinel back on patrol");
-            if (rig.level.bird != null) Check(!rig.level.bird.HasFlown, "retry: the bird is back on its bollard");
+            Check(!bird.HasFlown && bird.PerchIndex != firstPerch, "retry: the pigeon is back, on a different perch (" + firstPerch + " -> " + bird.PerchIndex + ")");
+            float offStart = Flat(Head.position - rig.level.startPoint.position).magnitude;
+            Check(offStart < 0.05f, "retry: the player is back at the start point (" + offStart.ToString("0.00") + " m off)");
             Check(Mathf.Abs(rig.sentinel.HeightMultiplier - rig.sentinel.patrolHeightMultiplier) < 0.001f, "retry: Sentinel back to patrol size");
             Check(Mathf.Abs(rig.level.RemainingSeconds - rig.level.endureSeconds) < 0.5f, "retry: the countdown starts again from the top");
             yield return PastGrace();
 
-            // A hand movement alerts it too.
-            rig.detector.InjectMotion(MotionSource.RightHand, 1.2f, 0.5f);
-            yield return WaitFor(() => rig.level.State == MegalophobiaState.Alert, 1f, "a hand movement to alert the Sentinel");
+            // A quick hand movement near the pigeon startles it too.
+            yield return JumpNearBird(3f);
+            Check(rig.level.State == MegalophobiaState.Endure, "standing 3 m from the pigeon is fine");
+            rig.detector.InjectMotion(MotionSource.RightHand, 1.6f, 0.6f);
+            yield return WaitFor(() => rig.level.State == MegalophobiaState.Alert, 1.5f, "a hand movement near the pigeon to alert the Sentinel");
             Check(rig.level.LastAlertSource == MotionSource.RightHand && rig.level.AlertCount == 2, "alert came from the right hand, alert count 2");
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Lost, 20f, "being caught again");
             yield return Wait(1.2f);
             rig.level.Retry();
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Endure, 5f, "the third attempt");
 
-            // Stand still to the end.
+            // Outlast it.
             yield return Sway(rig.walk, rig.level.endureSeconds + 0.5f);
-            yield return WaitFor(() => rig.level.State == MegalophobiaState.Won, 3f, "winning by standing still");
+            yield return WaitFor(() => rig.level.State == MegalophobiaState.Won, 3f, "winning by outlasting it");
             Check(rig.level.Result == MegalophobiaResult.Win && survivedCount == 1, "survived: Result is Win and onSurvived fired");
+            yield return Wait(0.5f);
+            Check(rig.level.message.Visible && rig.level.message.Text.Contains("TIME'S UP") && !rig.level.subtitle.Visible,
+                "time's up: big text in the middle of the view, no subtitle");
             Check(finishedCount == 1 && finishedResult == MegalophobiaResult.Win, "Finished raised once with Win");
             Check(rig.level.AlertCount == 2 && rig.level.ElapsedSeconds > rig.level.endureSeconds, "stats: alert count 2, elapsed " + rig.level.ElapsedSeconds.ToString("0.0") + " s");
         }
 
+        static IEnumerator SentinelBehaviour()
+        {
+            Debug.Log(Tag + "--- Scenario: the Sentinel stares, its eyes follow, its hands drum, brush and probe");
+            yield return Setup(false, false, 60f);
+            if (rig.level == null) yield break;
+            Sentinel sentinel = rig.sentinel;
+
+            // A stare: the head turns to the player and tilts, the lips part, the eyes lock on.
+            int stares = sentinel.StareCount;
+            sentinel.BeginStare(4f);
+            Check(sentinel.IsStaring && sentinel.StareCount == stares + 1, "it starts staring");
+            yield return Wait(3f);
+            Vector3 toPlayer = Head.position - sentinel.head.position;
+            float headOff = Vector3.Angle(sentinel.head.forward, toPlayer);
+            Check(headOff < 30f, "while staring its face is turned to the player (" + headOff.ToString("0") + " deg off)");
+            float tilt = Mathf.Abs(Mathf.DeltaAngle(0f, sentinel.head.localEulerAngles.z));
+            Check(tilt > 8f, "...with its head tilted (" + tilt.ToString("0") + " deg)");
+            Check(sentinel.jaw == null || sentinel.jaw.localEulerAngles.x > 3f, "...and its lips parted (" + (sentinel.jaw != null ? sentinel.jaw.localEulerAngles.x.ToString("0.0") : "-") + " deg)");
+            bool eyesOk = sentinel.EyesOnPlayer;
+            if (sentinel.eyeballs != null)
+                foreach (Transform eye in sentinel.eyeballs)
+                    if (eye != null && Vector3.Angle(eye.forward, Head.position - eye.position) > 8f) eyesOk = false;
+            Check(eyesOk, "...and both eyes are on the player");
+            yield return WaitFor(() => !sentinel.IsStaring, 4f, "the stare to end");
+            yield return Wait(0.4f);
+            Check(sentinel.EyesOnPlayer, "its eyes keep following the player for a moment after the stare");
+
+            // Hand gestures. Each must finish and the hand must step back down onto a roof.
+            int taps = 0;
+            Action<Vector3, float> onStep = (p, strength) => { if (strength < 0.1f) taps++; };
+            sentinel.Footstep += onStep;
+            foreach (HandGesture gesture in new[] { HandGesture.Drum, HandGesture.Brush, HandGesture.Probe })
+            {
+                bool rightHand = gesture != HandGesture.Brush;
+                int before = sentinel.GestureCount;
+                yield return WaitFor(() => sentinel.StartGesture(rightHand, gesture), 6f, "a free hand for the " + gesture + " gesture");
+                Check(sentinel.GestureCount == before + 1, gesture + ": started");
+                yield return Wait(5.5f);
+            }
+            sentinel.Footstep -= onStep;
+            Check(taps >= 12, "drumming, brushing and probing make small thuds (" + taps + ")");
+            Check(rig.level.State == MegalophobiaState.Endure, "none of this gives the player away");
+
+            rig.level.Quit();
+            yield return WaitFor(() => rig.level.State == MegalophobiaState.Quit, 2f, "quitting");
+            yield return Wait(0.8f);
+        }
+
         static IEnumerator CaughtCountsAsWin()
         {
-            Debug.Log(Tag + "--- Scenario: caught counts as win");
+            Debug.Log(Tag + "--- Scenario: caught counts as win (coming right up to the pigeon)");
             yield return Setup(true);
             if (rig.level == null) yield break;
             yield return PastGrace();
-            yield return WalkHead(rig.walk, Vector3.left, 0.7f, 0.6f);
+            yield return JumpNearBird(2.2f);
+            yield return WalkWorld(TowardBird, 0.3f, 6f, () => rig.level.State != MegalophobiaState.Endure);
+            Check(rig.level.LastAlertSource == MotionSource.NearBird, "creeping right up to the pigeon startles it (it fled at " + BirdDistance.ToString("0.0") + " m)");
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Won, 20f, "the grab to end the level");
             Check(rig.level.Result == MegalophobiaResult.Win && caughtCount == 1 && survivedCount == 0, "caught with the option on: Result is Win, onCaught fired, onSurvived did not");
             Check(finishedCount == 1 && finishedResult == MegalophobiaResult.Win, "Finished raised once with Win");
+        }
+
+        static IEnumerator AnyMovementRule()
+        {
+            Debug.Log(Tag + "--- Scenario: the original rule (any movement alerts)");
+            yield return Setup(false, true);
+            if (rig.level == null) yield break;
+            Check(rig.detector.Armed && rig.detector.InGrace, "detector armed, in its grace time");
+            yield return WalkHead(rig.walk, Vector3.right, 0.6f, 0.4f);
+            Check(rig.level.State == MegalophobiaState.Endure, "moving during the grace time is ignored");
+            yield return WaitFor(() => !rig.detector.InGrace, 5f, "the grace time to end");
+            yield return Sway(rig.walk, 1.5f);
+            Check(rig.level.State == MegalophobiaState.Endure, "natural sway is ignored");
+            yield return WalkHead(rig.walk, -Head.parent.InverseTransformDirection(Flat(TowardBird()).normalized), 0.6f, 0.6f);
+            Check(rig.level.State == MegalophobiaState.Alert && rig.level.LastAlertSource == MotionSource.Head, "a step away from the pigeon alerts it under this rule");
+            yield return WaitFor(() => rig.level.State == MegalophobiaState.Lost, 20f, "being caught");
         }
 
         static IEnumerator QuitDuringCountdown()
@@ -503,7 +640,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             yield return Setup(false);
             if (rig.level == null) yield break;
             yield return PastGrace();
-            yield return WalkHead(rig.walk, Vector3.back, 0.7f, 0.6f);
+            yield return JumpNearBird(3.5f);
+            yield return WalkWorld(TowardBird, 1.1f, 2f, () => rig.level.State != MegalophobiaState.Endure);
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Lost, 20f, "being caught");
             rig.level.Quit();
             yield return WaitFor(() => rig.level.State == MegalophobiaState.Quit, 2f, "leaving");
