@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -9,7 +10,7 @@ namespace Outlastaphobia.Megalophobia
 {
     public enum SentinelState { Patrolling, Turning, Approaching, Grabbing, Holding }
 
-    public enum HandGesture { None, Drum, Brush, Probe }
+    public enum HandGesture { None, Drum, Brush, Probe, Snatch }
 
     /// <summary>
     /// The giant. It has no body: a nearly human face and two hands, bigger than the buildings.
@@ -32,8 +33,9 @@ namespace Outlastaphobia.Megalophobia
     ///   - it breathes, groans and clicks its teeth (3D sound from the head).
     /// None of this gives the player away: only the level decides when it is alerted.
     ///
-    /// When it notices the player it turns, crawls towards them and grows (Approach), stopping with its
-    /// face over the plaza. The grab (Grab): the face leans in and looks down at the player, its jaw drops,
+    /// When it notices the player it turns, crawls towards them and grows (Approach), following them if
+    /// they move, stopping with its face over the plaza. As it comes it bends down and snatches at the
+    /// player: a hand rises, slams down just short of them and closes on nothing, closer every time. The grab (Grab): the face leans in and looks down at the player, its jaw drops,
     /// one hand comes down from above and covers the sky, the other closes in front, and the fingers curl round.
     ///
     /// Size: at scale 1 the model is Base Height tall, so its size in metres is always
@@ -190,15 +192,22 @@ namespace Outlastaphobia.Megalophobia
         [Tooltip("Seconds from the end of the turn until it reaches the player.")]
         public float approachSeconds = 12f;
         [Tooltip("Where the head stops, as a horizontal distance from the player in model units (multiplied by the final scale).")]
-        public float stopDistance = 0.45f;
+        public float stopDistance = 0.8f;
         [Tooltip("World direction from the player in which it comes to rest: over the open plaza, so it can sink right down.")]
         public Vector3 arrivalDirection = Vector3.forward;
+
+        [Tooltip("During the approach, seconds between snatches at the player (at the start of it, and at the end).")]
+        public Vector2 snatchInterval = new Vector2(10f, 4f);
+        [Tooltip("Snatches start once it is this far into the approach (0..1).")]
+        [Range(0f, 1f)] public float snatchFrom = 0.12f;
+        [Tooltip("How far short of the player the fingertips land, in metres (first snatch, last snatch).")]
+        public Vector2 snatchMiss = new Vector2(30f, 3f);
 
         [Header("Grab")]
         [Tooltip("Seconds for the whole grab: face leans in, a hand covers the sky, the other closes in front.")]
         public float grabSeconds = 6.5f;
         [Tooltip("Where the face comes to, in model units from the player's eyes: this far towards the Sentinel...")]
-        public float grabFaceForward = 0.45f;
+        public float grabFaceForward = 0.72f;
         [Tooltip("...and this far up. It looks down at the player from there.")]
         public float grabFaceUp = 0.52f;
         [Tooltip("Gap between the player's head and the palm that comes down from above, in metres.")]
@@ -234,6 +243,8 @@ namespace Outlastaphobia.Megalophobia
         /// <summary>How many stares and hand gestures it has made (for tests).</summary>
         public int StareCount { get; private set; }
         public int GestureCount { get; private set; }
+        /// <summary>How many times it has snatched at the player during the approach (for tests).</summary>
+        public int SnatchCount { get; private set; }
 
         // A hand is either resting (planted), being moved from one rest to the next, or gesturing.
         class HandState
@@ -283,7 +294,7 @@ namespace Outlastaphobia.Megalophobia
         // Jaw.
         float jawAngle, grabJaw;
         // Sound and gestures.
-        float nextGroan, nextGesture, clickAt = -1f;
+        float nextGroan, nextGesture, nextSnatch, clickAt = -1f;
         int clicksLeft;
 
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
@@ -433,11 +444,10 @@ namespace Outlastaphobia.Megalophobia
             Proximity01 = 0f;
             headRate = 4f;
 
-            Vector3 player = Flat(playerHead.position, 0f);
             Vector3 startXZ = Flat(headPos, 0f);
             float finalScale = PlayerHeight * finalHeightMultiplier / Mathf.Max(0.01f, baseHeight);
-            Vector3 endXZ = player + ArrivalDirection() * (stopDistance * finalScale);
             float startRise = rise;
+            nextSnatch = Time.time + snatchInterval.x * 0.5f;
 
             float t = 0f;
             float duration = Mathf.Max(0.1f, approachSeconds);
@@ -445,8 +455,11 @@ namespace Outlastaphobia.Megalophobia
             {
                 t += Time.deltaTime;
                 float k = Mathf.Clamp01(t / duration);
-                float eased = k * k * (3f - 2f * k); // starts slowly, keeps coming, settles at the end
+                // Keeps coming the whole way (a slow start, a slight settle at the end), not just at the end.
+                float eased = Mathf.Lerp(k, k * k * (3f - 2f * k), 0.4f);
                 Proximity01 = eased;
+                // Where it ends up follows the player: there is no getting away.
+                Vector3 endXZ = Flat(playerHead.position, 0f) + ArrivalDirection() * (stopDistance * finalScale);
                 SetHeightMultiplier(Mathf.Lerp(patrolHeightMultiplier, finalHeightMultiplier, Mathf.Pow(Proximity01, growthExponent)));
 
                 Vector3 xz = Vector3.Lerp(startXZ, endXZ, eased);
@@ -530,6 +543,14 @@ namespace Outlastaphobia.Megalophobia
         {
             GrabSetup g = BeginGrab(playerEye);
             EvaluateGrab(g, k, true);
+            // Turn the face to the player first (as the game does each frame), then keep everything clear.
+            Vector3 posed = headPos;
+            bool resolve = resolveContacts;
+            resolveContacts = false;
+            ApplyPose();
+            if (head != null) head.localRotation = AimLocal(playerEye) * Quaternion.Euler(0f, 0f, 14f);
+            resolveContacts = resolve;
+            headPos = posed;
             ApplyPose();
             if (head != null) head.localRotation = AimLocal(playerEye) * Quaternion.Euler(0f, 0f, 14f);
             SetJaw(grabJaw);
@@ -551,6 +572,13 @@ namespace Outlastaphobia.Megalophobia
         GrabSetup BeginGrab(Vector3 eye)
         {
             posedByGrab = true;
+            foreach (HandState h in new[] { left, right })
+            {
+                if (h == null || h.gesture == HandGesture.None) continue;
+                h.gesture = HandGesture.None; // a snatch in progress gives way to the grab
+                if (h.hand != null) h.hand.ClearFingerOffsets();
+            }
+            if (handAudio != null && handAudio.clip == roofScrape) handAudio.Stop();
             float s = Scale;
             var g = new GrabSetup { eye = eye };
             Vector3 f = Flat(headPos - eye, 0f);
@@ -561,7 +589,7 @@ namespace Outlastaphobia.Megalophobia
 
             g.headStart = headPos;
             g.faceClose = eye + F * (grabFaceForward * s) + up * (grabFaceUp * s);
-            g.faceBack = eye + F * ((grabFaceForward + 0.14f) * s) + up * (grabFaceUp * s); // pulls back a little to watch
+            g.faceBack = eye + F * ((grabFaceForward + 0.1f) * s) + up * (grabFaceUp * s); // pulls back a little to watch
 
             foreach (HandState h in new[] { left, right })
             {
@@ -574,7 +602,7 @@ namespace Outlastaphobia.Megalophobia
             g.above.stepping = false;
             g.aboveFrom = right.position;
             g.aboveFromRotation = right.rotation;
-            g.aboveHigh = eye + F * (0.06f * s) + up * (0.3f * s);
+            g.aboveHigh = eye + up * (0.3f * s);
             g.aboveLow = eye + up * (palmAboveGap + 0.05f * s);
             g.aboveRotation = Quaternion.LookRotation(Vector3.down, -g.right);
             g.aboveControl = Vector3.Lerp(g.aboveFrom, g.aboveHigh, 0.5f) + g.right * (0.35f * s) + up * (0.25f * s);
@@ -638,7 +666,10 @@ namespace Outlastaphobia.Megalophobia
                     UpdateVoice();
                     break;
                 case SentinelState.Turning:
+                    UpdateHands();
+                    break;
                 case SentinelState.Approaching:
+                    MaybeSnatch();
                     UpdateHands();
                     break;
             }
@@ -950,16 +981,390 @@ namespace Outlastaphobia.Megalophobia
             return Mathf.Min(tx, tz);
         }
 
-        /// <summary>Places the root so the head is at headPos, and puts the hands where they are.</summary>
+        /// <summary>
+        /// Places the root so the head is at headPos, and puts the hands where they are. Then it makes sure
+        /// nothing goes through anything: the head (face and jaw, as they are turned right now) is lifted out
+        /// of any roof or the ground under it, a hand that would go into the head is moved out of it (during
+        /// the grab the face moves back instead), and every hand, fingers and all, is lifted out of roofs
+        /// and the ground.
+        /// </summary>
         void ApplyPose()
         {
             float s = Scale;
             float bob = Application.isPlaying ? Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(0.1f, hoverPeriod)) * hoverBob : 0f;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            transform.position = headPos - transform.rotation * ((headLocal + Vector3.up * bob) * s);
             if (model != null) model.localPosition = Vector3.up * bob;
+            PlaceRoot(bob, s);
+            if (!resolveContacts || !BuildProbes())
+            {
+                foreach (HandState h in new[] { left, right })
+                    if (h != null && h.hand != null) h.hand.transform.SetPositionAndRotation(h.position, h.rotation);
+                return;
+            }
+
+            // 1. The head out of the roofs and the ground.
+            float lift = HeadGroundLift(s);
+            if (lift > 0f)
+            {
+                headPos.y += lift;
+                if (altitudeVelocity < 0f) altitudeVelocity = 0f;
+                PlaceRoot(bob, s);
+            }
+
+            // 2. The hands out of the head (or, while grabbing, the head back from the hands).
+            // The hands hang under the root, so after every move of the head they are put back where they
+            // belong in the world (PlaceHands).
+            Vector3 headPush = Vector3.zero;
+            int n = 0;
             foreach (HandState h in new[] { left, right })
-                if (h != null && h.hand != null) h.hand.transform.SetPositionAndRotation(h.position, h.rotation);
+            {
+                if (h == null || h.hand == null) continue;
+                h.hand.transform.SetPositionAndRotation(h.position, h.rotation);
+                Vector3 offset = HandOutOfHead(h, s, out _);
+                if (posedByGrab)
+                {
+                    if (offset.sqrMagnitude > headPush.sqrMagnitude) headPush = -offset;
+                    finalHand[n] = h.position;
+                }
+                else
+                {
+                    finalHand[n] = h.position + offset;
+                }
+                n++;
+            }
+            if (headPush.sqrMagnitude > 0f)
+            {
+                headPos += headPush;
+                PlaceRoot(bob, s);
+            }
+
+            // 3. Every hand out of the roofs and the ground; if that puts it in the head, slide it out
+            // sideways and settle it again (a few rounds: sliding may bring it over a taller roof). It
+            // always ends on a roof, never in one.
+            n = 0;
+            float raise = 0f;
+            foreach (HandState h in new[] { left, right })
+            {
+                if (h == null || h.hand == null) continue;
+                Transform t = h.hand.transform;
+                t.SetPositionAndRotation(finalHand[n], h.rotation);
+                for (int round = 0; round < 4; round++)
+                {
+                    float up = HandGroundLift(h, s);
+                    if (up > 0f) t.position += Vector3.up * up;
+                    Vector3 side = HandOutOfHead(h, s, out _);
+                    if (side.sqrMagnitude <= 0f) break;
+                    t.position += side;
+                }
+                float last = HandGroundLift(h, s);
+                if (last > 0f) t.position += Vector3.up * last;
+                // Still caught between a roof and the head: the head will rise off it.
+                raise = Mathf.Max(raise, HandOutOfHead(h, s, out _, Vector3.down).magnitude);
+                finalHand[n] = t.position;
+                n++;
+            }
+
+            // 4. The head up off any hand it still touches, and once more out of the roofs (moving back from
+            // a hand may have put it in one). Rising never puts it into anything below.
+            if (raise > 0f)
+            {
+                headPos.y += raise;
+                PlaceRoot(bob, s);
+                PlaceHands();
+            }
+            float lastLift = 0f;
+            for (int round = 0; round < 3; round++)
+            {
+                float up = HeadGroundLift(s);
+                if (up > 0f)
+                {
+                    headPos.y += up;
+                    lastLift += up;
+                    PlaceRoot(bob, s);
+                    PlaceHands();
+                }
+                if (!posedByGrab) break;
+                // While grabbing, rising may have brought the face up into the hand above: back off again.
+                Vector3 back = Vector3.zero;
+                foreach (HandState h in new[] { left, right })
+                {
+                    if (h == null || h.hand == null) continue;
+                    Vector3 o = HandOutOfHead(h, s, out _);
+                    if (o.sqrMagnitude > back.sqrMagnitude) back = -o;
+                }
+                if (back.sqrMagnitude <= 0f) break;
+                headPos += back;
+                PlaceRoot(bob, s);
+                PlaceHands();
+            }
+
+            // Keep where the hands really are, so the next step, gesture or the grab starts from there.
+            n = 0;
+            foreach (HandState h in new[] { left, right })
+            {
+                if (h == null || h.hand == null) continue;
+                if (!posedByGrab && !h.stepping && h.gesture == HandGesture.None) h.position = finalHand[n];
+                n++;
+            }
+            lastLift += raise;
+            LastContactFix = lift + headPush.magnitude + lastLift;
+            if (measureContacts) { LastPenetration = WorstPenetration(out LastPenetrationWhere); }
+        }
+
+        void PlaceRoot(float bob, float s)
+        {
+            transform.position = headPos - transform.rotation * ((headLocal + Vector3.up * bob) * s);
+        }
+
+        void PlaceHands()
+        {
+            int n = 0;
+            foreach (HandState h in new[] { left, right })
+            {
+                if (h == null || h.hand == null) continue;
+                h.hand.transform.SetPositionAndRotation(finalHand[n], h.rotation);
+                n++;
+            }
+        }
+
+        // ------------------------------------------------------------------ contacts (no physics)
+
+        [Header("Contacts")]
+        [Tooltip("Keep the head and hands out of the roofs, the ground and each other (checked on the real shapes every frame).")]
+        public bool resolveContacts = true;
+        [Tooltip("Gap kept between a hand and a roof or the ground, in model units.")]
+        public float handGroundGap = 0.008f;
+        [Tooltip("Gap kept between a hand and the head, in model units.")]
+        public float handHeadGap = 0.02f;
+
+        /// <summary>How far the head was moved this frame to keep it clear (metres; for tests).</summary>
+        public float LastContactFix { get; private set; }
+
+        /// <summary>For tests: set to measure, after every pose, how deep anything still goes through anything.</summary>
+        [NonSerialized] public bool measureContacts;
+        /// <summary>For tests: the depth (metres) measured after the last pose, and what it was.</summary>
+        [NonSerialized] public float LastPenetration;
+        [NonSerialized] public string LastPenetrationWhere = "";
+
+        // Points on the surface of each part, in that part's own space (picked once from the meshes).
+        class Probe
+        {
+            public Transform part;
+            public Vector3[] points;
+        }
+
+        Probe[] headProbes;
+        Probe[][] handProbes;
+        Vector3 headEllipseCentre, headEllipseRadii;
+        readonly Vector3[] finalHand = new Vector3[2];
+        readonly List<Vector3> scratch = new List<Vector3>(512);
+        static readonly Dictionary<Mesh, Vector3[]> supportCache = new Dictionary<Mesh, Vector3[]>();
+
+        bool BuildProbes()
+        {
+            if (headProbes != null) return headProbes.Length > 0;
+            var headList = new List<Probe>();
+            Bounds shape = new Bounds();
+            bool hasShape = false;
+            if (head != null)
+            {
+                foreach (MeshFilter mf in head.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.sharedMesh == null || (mf.name != "Face" && mf.name != "Jaw")) continue;
+                    headList.Add(new Probe { part = mf.transform, points = SupportPoints(mf.sharedMesh, 96) });
+                    // The head's overall shape in head space, for keeping the hands out of it.
+                    Bounds b = mf.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                        Vector3 inHead = head.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                        if (!hasShape)
+                        {
+                            shape = new Bounds(inHead, Vector3.zero);
+                            hasShape = true;
+                        }
+                        else shape.Encapsulate(inHead);
+                    }
+                }
+            }
+            headProbes = headList.ToArray();
+            headEllipseCentre = shape.center;
+            headEllipseRadii = shape.extents;
+
+            handProbes = new Probe[2][];
+            int k = 0;
+            foreach (SentinelHand hand in new[] { leftHand, rightHand })
+            {
+                var list = new List<Probe>();
+                if (hand != null)
+                    foreach (MeshFilter mf in hand.GetComponentsInChildren<MeshFilter>(true))
+                        if (mf.sharedMesh != null)
+                            list.Add(new Probe { part = mf.transform, points = SupportPoints(mf.sharedMesh, mf.name == "Palm" ? 64 : 18) });
+                handProbes[k++] = list.ToArray();
+            }
+            return headProbes.Length > 0;
+        }
+
+        /// <summary>The mesh's outermost vertices in 'count' directions spread over a sphere.</summary>
+        static Vector3[] SupportPoints(Mesh mesh, int count)
+        {
+            if (supportCache.TryGetValue(mesh, out Vector3[] cached)) return cached;
+            var result = new List<Vector3>();
+            Vector3[] vertices = mesh.isReadable ? mesh.vertices : null;
+            Bounds b = mesh.bounds;
+            for (int i = 0; i < count; i++)
+            {
+                // Fibonacci sphere.
+                float y = 1f - 2f * (i + 0.5f) / count;
+                float r = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                float a = i * 2.39996323f;
+                Vector3 dir = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+                Vector3 best;
+                if (vertices != null && vertices.Length > 0)
+                {
+                    best = vertices[0];
+                    float bestDot = float.MinValue;
+                    for (int v = 0; v < vertices.Length; v++)
+                    {
+                        float d = Vector3.Dot(vertices[v], dir);
+                        if (d > bestDot)
+                        {
+                            bestDot = d;
+                            best = vertices[v];
+                        }
+                    }
+                }
+                else
+                {
+                    best = b.center + Vector3.Scale(b.extents, dir); // no vertex access: the ellipsoid in the bounds
+                }
+                if (!result.Contains(best)) result.Add(best);
+            }
+            Vector3[] points = result.ToArray();
+            supportCache[mesh] = points;
+            return points;
+        }
+
+        /// <summary>How far the head must rise so no point of the face or jaw is inside a roof or the ground.</summary>
+        float HeadGroundLift(float s)
+        {
+            float lift = 0f;
+            foreach (Probe probe in headProbes)
+            {
+                if (probe.part == null) continue;
+                Matrix4x4 m = probe.part.localToWorldMatrix;
+                foreach (Vector3 local in probe.points)
+                {
+                    Vector3 p = m.MultiplyPoint3x4(local);
+                    lift = Mathf.Max(lift, SurfaceHeight(p.x, p.z) - p.y);
+                }
+            }
+            return lift;
+        }
+
+        /// <summary>
+        /// True when a resting hand, a little bigger than it is now (the Sentinel grows as it comes), would
+        /// touch a roof higher than the one it rests on: time to move it, before the fingers reach the building.
+        /// </summary>
+        bool OutgrowingRest(HandState h)
+        {
+            if (!resolveContacts || h.hand == null || !BuildProbes()) return false;
+            Vector3 c = h.hand.transform.position;
+            foreach (Vector3 p in HandPoints(h))
+            {
+                Vector3 q = c + (p - c) * 1.2f;
+                if (SurfaceHeight(q.x, q.z) > p.y) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// For tests: how deep, in metres, the head or a hand is in a roof or the ground, or a hand in the
+        /// head, as it is posed right now. 0 when nothing goes through anything.
+        /// </summary>
+        public float WorstPenetration(out string where)
+        {
+            where = "";
+            if (!BuildProbes()) return 0f;
+            float s = Scale, worst = HeadGroundLift(s);
+            if (worst > 0f) where = "head in a roof or the ground";
+            foreach (HandState h in new[] { left, right })
+            {
+                if (h == null || h.hand == null) continue;
+                float g = HandGroundLift(h, s) - handGroundGap * s;
+                if (g > worst)
+                {
+                    worst = g;
+                    where = (h == left ? "left" : "right") + " hand in a roof or the ground";
+                }
+                float inHead = HandOutOfHead(h, s, out _).magnitude - handHeadGap * s;
+                if (inHead > worst)
+                {
+                    worst = inHead;
+                    where = (h == left ? "left" : "right") + " hand in the head";
+                }
+            }
+            return Mathf.Max(0f, worst);
+        }
+
+        /// <summary>World points on the hand's surface, as it is posed right now (fingers curled and all).</summary>
+        List<Vector3> HandPoints(HandState h)
+        {
+            scratch.Clear();
+            Probe[] probes = h == left ? handProbes[0] : handProbes[1];
+            foreach (Probe probe in probes)
+            {
+                if (probe.part == null) continue;
+                Matrix4x4 m = probe.part.localToWorldMatrix;
+                foreach (Vector3 local in probe.points) scratch.Add(m.MultiplyPoint3x4(local));
+            }
+            return scratch;
+        }
+
+        float HandGroundLift(HandState h, float s)
+        {
+            float lift = 0f, gap = handGroundGap * s;
+            foreach (Vector3 p in HandPoints(h))
+                lift = Mathf.Max(lift, SurfaceHeight(p.x, p.z) + gap - p.y);
+            return lift;
+        }
+
+        /// <summary>
+        /// How far (world offset) the hand has to move, sideways away from the head's centre, so none of it
+        /// is inside the head. Zero if it is clear.
+        /// </summary>
+        Vector3 HandOutOfHead(HandState h, float s, out Vector3 away, Vector3 direction = default)
+        {
+            away = Vector3.zero;
+            if (head == null || headEllipseRadii.x <= 0f) return Vector3.zero;
+            List<Vector3> points = HandPoints(h);
+            Matrix4x4 toHead = head.worldToLocalMatrix;
+            Vector3 radii = headEllipseRadii + Vector3.one * handHeadGap;
+            bool Inside(Vector3 shift)
+            {
+                Vector3 shiftLocal = toHead.MultiplyVector(shift);
+                foreach (Vector3 p in points)
+                {
+                    Vector3 q = toHead.MultiplyPoint3x4(p) + shiftLocal - headEllipseCentre;
+                    float x = q.x / radii.x, y = q.y / radii.y, z = q.z / radii.z;
+                    if (x * x + y * y + z * z < 1f) return true;
+                }
+                return false;
+            }
+            if (!Inside(Vector3.zero)) return Vector3.zero;
+
+            Vector3 centre = head.TransformPoint(headEllipseCentre);
+            away = direction != Vector3.zero ? direction : Flat(h.hand.transform.position - centre, 0f);
+            if (away.sqrMagnitude < 1e-4f) away = Flat(h.side * Vector3.Cross(Vector3.up, Forward()), 0f);
+            away.Normalize();
+            float lo = 0f, hi = 2.5f * Mathf.Max(radii.x, Mathf.Max(radii.y, radii.z)) * s;
+            for (int i = 0; i < 12; i++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                if (Inside(away * mid)) lo = mid;
+                else hi = mid;
+            }
+            return away * hi;
         }
 
         // ------------------------------------------------------------------ voice
@@ -1025,6 +1430,7 @@ namespace Outlastaphobia.Megalophobia
                 HandState other = h == left ? right : left;
                 if (other != null && other.stepping && other.t < 0.5f) continue;
                 float d = Flat(h.position - IdealHandXZ(h.side), 0f).magnitude - handSearchRadius * s * 0.5f;
+                if (OutgrowingRest(h)) d = float.MaxValue; // it is growing into a building beside it: move it now
                 if (d > worst)
                 {
                     worst = d;
@@ -1086,6 +1492,21 @@ namespace Outlastaphobia.Megalophobia
             BeginGesture(h, r < 0.4f ? HandGesture.Drum : r < 0.75f ? HandGesture.Brush : HandGesture.Probe);
         }
 
+        /// <summary>During the approach: now and then a hand snatches at the player.</summary>
+        void MaybeSnatch()
+        {
+            if (lookTarget == null || Proximity01 < snatchFrom || Time.time < nextSnatch) return;
+            if (left.gesture != HandGesture.None || right.gesture != HandGesture.None) return;
+            // The hand on the player's side of the face, if it is free (if both are mid-step, try again next frame).
+            Vector3 toPlayer = Flat(lookTarget.position - headPos, 0f);
+            float side = Vector3.Dot(Vector3.Cross(Vector3.up, Forward()), toPlayer) >= 0f ? 1f : -1f;
+            HandState h = side > 0f ? right : left;
+            if (h.hand == null || h.stepping) h = h == left ? right : left;
+            if (h.hand == null || h.stepping) return;
+            nextSnatch = Time.time + Mathf.Lerp(snatchInterval.x, snatchInterval.y, Proximity01);
+            BeginGesture(h, HandGesture.Snatch);
+        }
+
         void BeginGesture(HandState h, HandGesture gesture)
         {
             float s = Scale;
@@ -1107,6 +1528,21 @@ namespace Outlastaphobia.Megalophobia
                     h.gestureSeconds = 3.8f;
                     h.g1 = Flat(headPos, 0f) + fwd * (0.34f * s) - rightDir * (h.side * 0.06f * s);
                     break;
+                case HandGesture.Snatch:
+                {
+                    // Fingertips land just short of the player, nearer every time it comes closer.
+                    h.gestureSeconds = 3.2f;
+                    Vector3 player = lookTarget != null ? Flat(lookTarget.position, 0f) : Flat(headPos, 0f) + fwd * (0.5f * s);
+                    Vector3 toFace = Flat(headPos, 0f) - player;
+                    toFace = toFace.sqrMagnitude > 1e-4f ? toFace.normalized : -fwd;
+                    Vector3 across = Vector3.Cross(Vector3.up, toFace);
+                    float miss = Mathf.Lerp(snatchMiss.x, snatchMiss.y, Proximity01);
+                    // Fingers point at the player, so the palm lands a hand's length further back.
+                    h.g1 = player + toFace * (0.52f * s + miss) + across * (h.side * Random.Range(0.02f, 0.08f) * s);
+                    SnatchCount++;
+                    Say(RandomGroan(), 0.9f, Random.Range(0.7f, 0.85f));
+                    break;
+                }
                 case HandGesture.Probe:
                 {
                     // Find the lowest point (a street) in reach in front, on this hand's side.
@@ -1197,6 +1633,34 @@ namespace Outlastaphobia.Megalophobia
                         handAudio.transform.position = h.position;
                         handAudio.volume = touching ? Mathf.Lerp(handAudio.volume, 1f, 1f - Mathf.Exp(-6f * dt)) : Mathf.MoveTowards(handAudio.volume, 0f, dt * 2f);
                     }
+                    break;
+                }
+                case HandGesture.Snatch:
+                {
+                    // Rises high, swings over, slams down with the fingers spread, then claws shut on
+                    // nothing and drags back a little.
+                    Vector3 ground = new Vector3(h.g1.x, MaxSurfaceAround(h.g1, 0.1f * s) + 0.04f * s, h.g1.z);
+                    Vector3 above = ground + Vector3.up * (0.45f * s);
+                    Vector3 fingersDir = lookTarget != null ? Flat(lookTarget.position - h.g1, 0f) : Forward();
+                    if (fingersDir.sqrMagnitude < 1e-4f) fingersDir = Forward();
+                    fingersDir.Normalize();
+                    Quaternion palmDown = Quaternion.LookRotation(Vector3.down, fingersDir) * Quaternion.Euler(10f, 0f, 0f);
+                    float raise = Smooth(0f, 0.38f, k);
+                    float slam = Smooth(0.42f, 0.52f, k);
+                    float back = Smooth(0.8f, 1f, k);
+                    Vector3 p = Bezier(h.g0, Vector3.Lerp(h.g0, above, 0.5f) + Vector3.up * (0.2f * s), above, raise);
+                    p = Vector3.Lerp(p, ground, slam * slam);
+                    p = Vector3.Lerp(p, ground - fingersDir * (0.08f * s) + Vector3.up * (0.03f * s), back);
+                    h.position = p;
+                    h.rotation = Quaternion.Slerp(h.gRotation, palmDown, Smooth(0f, 0.35f, k));
+                    if (hand != null)
+                    {
+                        float spread = -0.15f * Smooth(0.2f, 0.4f, k) * (1f - Smooth(0.52f, 0.6f, k));
+                        float claw = 0.95f * Smooth(0.55f, 0.75f, k);
+                        for (int f = 0; f < 5; f++) hand.SetFingerOffset(f, spread + claw);
+                    }
+                    if (before < 0.52f * h.gestureSeconds && h.gestureTime >= 0.52f * h.gestureSeconds)
+                        Footstep?.Invoke(ground, 1f);
                     break;
                 }
                 case HandGesture.Probe:
@@ -1307,6 +1771,23 @@ namespace Outlastaphobia.Megalophobia
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 fingers = (fwd + right * (side * 0.25f)).normalized;
             Vector3 across = Vector3.Cross(Vector3.up, fingers);
+            rotation = Quaternion.LookRotation(Vector3.down, fingers); // palm (+Z) down, fingers (+Y) forward
+            HandState h = side < 0f ? this.left : this.right;
+            if (resolveContacts && h != null && h.hand != null && BuildProbes())
+            {
+                // The hand's real outline as it is bent right now (thumb and splayed fingers too), laid
+                // down at this spot: the lowest height at which none of it is inside a roof or the ground.
+                Transform t = h.hand.transform;
+                Quaternion toPlant = rotation * Quaternion.Inverse(t.rotation);
+                float need = float.MinValue;
+                foreach (Vector3 p in HandPoints(h))
+                {
+                    Vector3 o = toPlant * (p - t.position);
+                    need = Mathf.Max(need, SurfaceHeight(xz.x + o.x, xz.z + o.z) - o.y);
+                }
+                position = new Vector3(xz.x, need + handGroundGap * s, xz.z);
+                return;
+            }
             // Palm centre, fingertips, heel and both edges.
             float top = SurfaceHeight(xz.x, xz.z);
             foreach (Vector3 o in new[] { fingers * 0.55f, fingers * 0.35f, -fingers * 0.3f, across * 0.16f, -across * 0.16f, fingers * 0.2f + across * 0.12f, fingers * 0.2f - across * 0.12f })
@@ -1315,7 +1796,6 @@ namespace Outlastaphobia.Megalophobia
                 top = Mathf.Max(top, SurfaceHeight(p.x, p.z));
             }
             position = new Vector3(xz.x, top + 0.06f * s, xz.z);
-            rotation = Quaternion.LookRotation(Vector3.down, fingers); // palm (+Z) down, fingers (+Y) forward
         }
 
         // ------------------------------------------------------------------ ground
@@ -1345,6 +1825,23 @@ namespace Outlastaphobia.Megalophobia
         float HeadRestY(Vector3 xz)
         {
             float s = Scale;
+            if (resolveContacts && BuildProbes())
+            {
+                // The real face and jaw, as they are turned now, moved over (x, z): the lowest height for
+                // the head at which none of it is in a roof or the ground.
+                float exact = float.MinValue;
+                foreach (Probe probe in headProbes)
+                {
+                    if (probe.part == null) continue;
+                    Matrix4x4 m = probe.part.localToWorldMatrix;
+                    foreach (Vector3 local in probe.points)
+                    {
+                        Vector3 o = m.MultiplyPoint3x4(local) - headPos;
+                        exact = Mathf.Max(exact, SurfaceHeight(xz.x + o.x, xz.z + o.z) - o.y);
+                    }
+                }
+                if (exact > float.MinValue) return exact + headClearance * s;
+            }
             float radius = headFootprint * s;
             float half = headHalfHeight * s;
             float need = SurfaceHeight(xz.x, xz.z) + half;

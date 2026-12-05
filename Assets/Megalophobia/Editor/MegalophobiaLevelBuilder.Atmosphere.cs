@@ -12,8 +12,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
     {
         static Material mVignette, mDust, mBird, mBeak;
 
-        /// <summary>How many pigeons perch on the plaza: more of them, more ways to give yourself away.</summary>
-        const int PigeonCount = 6;
+        /// <summary>How many pigeons peck round the player's feet at the start.</summary>
+        const int PigeonCount = 3;
 
         static void CreateAtmosphereMaterials()
         {
@@ -40,6 +40,9 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             ambience.drone = Source("Drone", audio, Vector3.zero, clips["drone_low_loop"], true, 0f, 1f, 1f);
             ambience.air = Source("Empty Streets Wind", audio, Vector3.zero, clips["wind_low_loop"], true, 0f, 1f, 1f);
             ambience.heartbeat = Source("Heartbeat", audio, Vector3.zero, clips["heartbeat_loop"], true, 0f, 1f, 1f);
+            // The hunt's heartbeat: one beat at a time, slow and faint at first, racing at the end.
+            ambience.heartSource = Source("Heart Beats", audio, Vector3.zero, null, false, 0f, 1f, 1f);
+            ambience.heartBeatClip = clips["heart_beat"];
             ambience.oneShots = Source("One Shots", audio, Vector3.zero, null, false, 0f, 1f, 1f);
             // The hum and the steps come from the giant itself (distances are in world metres, so they do
             // not change when it grows).
@@ -61,10 +64,10 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             sentinel.teethClick = clips["teeth_click"];
             sentinel.roofScrape = clips["roof_scrape"];
 
-            // ---- The pigeons, each on a random perch somewhere on the plaza (spread out, away from the start).
+            // ---- The pigeons, pecking right next to the start (a random spot each time).
             var birds = new List<StartleBird>();
             for (int i = 0; i < PigeonCount; i++)
-                birds.Add(BuildStartleBird(atmosphere, "Startle Bird " + (i + 1), clips, props.perches, level.startPoint, i));
+                birds.Add(BuildStartleBird(atmosphere, "Startle Bird " + (i + 1), clips, props.nearPerches, level.startPoint, i));
 
             // ---- Ambient flock circling high over the plaza (BirdFlock, reused from the Acrophobia level).
             Transform flock = Group("Ambient Birds", atmosphere);
@@ -123,7 +126,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         static StartleBird BuildStartleBird(Transform parent, string name, Dictionary<string, AudioClip> clips, List<Transform> perches, Transform start, int index)
         {
             Transform birdRoot = Group(name, parent);
-            birdRoot.position = perches.Count > 0 ? perches[(index * 5) % perches.Count].position : new Vector3(index * 3f, 0f, 10f);
+            birdRoot.position = perches.Count > 0 ? perches[(index * 4) % perches.Count].position : new Vector3(index * 1.5f - 1.5f, 0f, 2f);
             birdRoot.rotation = Quaternion.Euler(0f, -110f, 0f);
 
             Transform visual = Group("Visual", birdRoot);
@@ -165,8 +168,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             bird.flyDirection = new Vector3(0.6f, 0f, 1f); // only used if it is startled without a reason
             bird.perches = perches.ToArray();
             bird.avoid = start;
-            bird.minDistance = 10f;
-            bird.spacing = 8f;
+            bird.minDistance = 1.2f; // close, but not under the player's feet
+            bird.spacing = 1.5f;
             return bird;
         }
 

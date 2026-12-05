@@ -50,17 +50,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
 
             Vector3 eye = new Vector3(0f, 1.68f, 0f);
             Shot(dir, "street-view", eye, Quaternion.Euler(-4f, 0f, 0f), 80f);
-            // The text as the player sees it: a subtitle, then the big text in the middle at the end.
-            var level = UnityEngine.Object.FindAnyObjectByType<MegalophobiaLevel>();
-            if (level != null && level.subtitle != null && level.message != null)
-            {
-                PoseCaption(level.subtitle, eye, "Pigeons peck around the plaza.\nStartle one, and the giant will hear it.");
-                Shot(dir, "subtitle", eye, Quaternion.Euler(-4f, 0f, 0f), 90f);
-                level.subtitle.label.gameObject.SetActive(false);
-                PoseCaption(level.message, eye, "<size=130%><b>TIME'S UP</b></size>\n<b>YOU OUTLASTED IT</b>\n<size=60%>You stood your ground for 2:00.\nIt noticed you 1 time.</size>");
-                Shot(dir, "result-text", eye, Quaternion.Euler(-4f, 0f, 0f), 90f);
-                level.message.label.gameObject.SetActive(false);
-            }
+            Shot(dir, "bus-stop", eye, Quaternion.Euler(18f, 25f, 0f), 80f);
             if (sentinel != null)
             {
                 // The scene is reloaded from disk afterwards, so posing the Sentinel here changes nothing.
@@ -101,21 +91,11 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 sentinel.PoseGrab(eye, 0.84f);
                 Shot(dir, "grab-closing", eye, Quaternion.LookRotation(Flat(sentinel.HeadPosition - eye)), 100f);
             }
-            Shot(dir, "bus-stop", eye, Quaternion.Euler(18f, 25f, 0f), 80f);
 
             if (player != null) player.SetActive(true);
             // Throw away the posing: reload the saved scene.
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Debug.Log("[Megalophobia] Preview images written to " + dir);
-        }
-
-        static void PoseCaption(HeadCaption caption, Vector3 eye, string text)
-        {
-            caption.transform.SetPositionAndRotation(eye + Vector3.forward * caption.distance + Vector3.up * caption.verticalOffset, Quaternion.identity);
-            caption.label.text = text;
-            caption.label.alpha = 1f;
-            caption.label.gameObject.SetActive(true);
-            caption.label.ForceMeshUpdate();
         }
 
         static Vector3 Flat(Vector3 v)

@@ -34,8 +34,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         // ---- Layout (metres). The player starts at the origin facing +Z, at the near edge of a huge plaza.
         // Everything near the player is human-sized (bus stop, lamps, bollards); the city around is built for giants.
         const float PlazaHalfX = 75f;
-        const float PlazaNearZ = -25f;
-        const float PlazaFarZ = 140f;
+        const float PlazaNearZ = -30f; // the block behind the start is left out: the hand that comes over the player needs the room
+        const float PlazaFarZ = 150f;  // and the block beyond the far end: the back of its head needs it when it comes down to you
         const float BlockSize = 130f;
         const float StreetWidth = 40f;
         const float CityBlockZOffset = 60f;
@@ -58,9 +58,10 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             new Vector3(-200f, 0f, 190f),
         };
 
-        // Plaza edge kept clear for walking (the head stays inside it).
-        static readonly Vector2 WalkMin = new Vector2(-63f, -17f);
-        static readonly Vector2 WalkMax = new Vector2(63f, 62f);
+        // The part of the open plaza the player may use: round the start, under where the giant comes
+        // down. An invisible wall (PlayAreaWall) keeps the head inside it.
+        static readonly Vector2 WalkMin = new Vector2(-10f, -8f);
+        static readonly Vector2 WalkMax = new Vector2(10f, 14f);
 
         // Sentinel model, in model units (scale 1). The level scales it to the player's height.
         const float SentinelBaseHeight = 1.78f;
@@ -334,8 +335,11 @@ namespace Outlastaphobia.Megalophobia.EditorTools
         {
             public readonly List<Transform> shakeable = new List<Transform>();
             public readonly List<Vector3> dustPoints = new List<Vector3>();
-            /// <summary>Places the pigeon may land (on benches, planters, bollards, a bin, a low wall).</summary>
+            /// <summary>Places a pigeon may land out on the plaza (benches, planters, bollards, a bin, a low wall).</summary>
             public readonly List<Transform> perches = new List<Transform>();
+            /// <summary>Places right next to the start (bollard tops, the paving, the shelter bench), where the
+            /// pigeons actually land: the first quick movement startles one.</summary>
+            public readonly List<Transform> nearPerches = new List<Transform>();
         }
 
         static StreetProps BuildStreetProps(Transform root)
@@ -387,6 +391,20 @@ namespace Outlastaphobia.Megalophobia.EditorTools
                 }
             }
             BuildPlazaFurniture(street, props);
+
+            Transform near = Group("Pigeon Perches Near Start", street);
+            foreach (Vector3 p in new[]
+            {
+                new Vector3(-0.2f, BollardHeight, BollardZ), new Vector3(0.8f, BollardHeight, BollardZ), new Vector3(1.8f, BollardHeight, BollardZ),
+                new Vector3(0.9f, 0f, 1.7f), new Vector3(-1.1f, 0f, 1.9f), new Vector3(1.6f, 0f, 0.5f), new Vector3(-1.5f, 0f, 0.6f),
+                new Vector3(0.3f, 0f, 2.5f), new Vector3(1.2f, 0f, -1.3f), new Vector3(-0.9f, 0f, -1.5f),
+                new Vector3(-3.0f, 0.5f, -0.4f),
+            })
+            {
+                Transform t = Group("Perch " + (props.nearPerches.Count + 1), near);
+                t.position = p;
+                props.nearPerches.Add(t);
+            }
             return props;
         }
 
@@ -704,14 +722,13 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             var locomotion = logic.gameObject.AddComponent<StickLocomotion>();
             locomotion.boundsMin = WalkMin;
             locomotion.boundsMax = WalkMax;
+            var wall = logic.gameObject.AddComponent<PlayAreaWall>();
+            wall.min = WalkMin;
+            wall.max = WalkMax;
 
             Transform start = Group("Start Point", logic);
             start.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-            // No panels: big text in the middle of the view (title, alert, result), and subtitles a little
-            // below it (tips, warnings, time left) that fade away after a few seconds.
-            level.message = BuildCaption(logic, "Centre Text", new Vector2(4f, 1.6f), 3.4f, 2.2f, 0.08f, 3f);
-            level.subtitle = BuildCaption(logic, "Subtitles", new Vector2(3.8f, 0.8f), 1.9f, 2.2f, -0.5f, 3.5f);
 
             level.startPoint = start;
             level.sentinel = sentinel;
@@ -719,26 +736,8 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             level.detector = detector;
             level.fader = fader;
             level.locomotion = locomotion;
+            level.wall = wall;
             return level;
-        }
-
-        /// <summary>Head-locked text with no backdrop (outlined, with a soft shadow), drawn over everything.</summary>
-        static HeadCaption BuildCaption(Transform parent, string name, Vector2 size, float fontSize, float distance, float verticalOffset, float followSpeed)
-        {
-            Transform root = Group(name, parent);
-            var caption = root.gameObject.AddComponent<HeadCaption>();
-            TextMeshPro label = Text("Text", root, Vector3.zero, Quaternion.identity, size, "", new Color(1f, 0.96f, 0.9f), fontSize);
-            label.enableAutoSizing = false; // the same big size for every line, like subtitles
-            label.fontSize = fontSize;
-            label.fontSharedMaterial = mTextOverlay;
-            label.richText = true;
-            label.overflowMode = TextOverflowModes.Overflow;
-            label.gameObject.SetActive(false);
-            caption.label = label;
-            caption.distance = distance;
-            caption.verticalOffset = verticalOffset;
-            caption.followSpeed = followSpeed;
-            return caption;
         }
 
         static void BuildPlayer(Scene scene)

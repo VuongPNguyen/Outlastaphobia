@@ -16,25 +16,23 @@ the eyes lock on and follow you for a moment after it looks away. It groans, bre
 heavily, clicks its teeth. Its idle hands drum their fingertips on a roof, sweep slowly across the
 rooftops (with a grinding scrape) or poke a finger down into a street.
 
-**Outlast it until the countdown runs out.** You may walk about (slowly). Six pigeons are spread over
-the plaza, on benches, planters, a bin, a bollard, lamp heads or pecking on the paving, never within
-10 m of where you start. Move quickly near any of them (a fast step, a quick hand) or come right up to
-one, and it shrieks and bursts into the air (the rest of the flock takes off with it). The
-Sentinel stops, turns towards you and comes, hand over hand and faster, growing as it closes in (to
-150 times your height), until it sinks into the plaza in front of you and its face fills the sky, jaw
-hanging open. Then the grab: the face leans down over you, one palm comes over the top and blots out
-the sky, the other closes in from the front, the fingers curl, and everything goes black.
+**There is no text, no HUD and no countdown on screen.** The view fades in on the plaza. Three pigeons
+are pecking right by your feet (1–4 m away, on the bollards, the paving or the shelter bench). The
+first quick movement (a step, a quick turn of the head, a quick hand) startles one: it shrieks and
+bursts into the air, the others with it. (If you stand perfectly still, one flies off by itself after a
+minute.)
+
+**From that moment you have one minute with it.** The Sentinel stops, turns towards you and comes,
+hand over hand, growing as it closes in (to 150 times your height). On the way it bends down and
+**snatches at you**: a hand rises, slams down just short of you and claws shut on nothing, nearer every
+time. You can still walk, slowly (0.7 m/s with the stick), but only inside an invisible wall round the
+start (20 × 22 m of open plaza, right under where it comes down), and it follows you: there is no
+getting away. Your heartbeat starts slow and faint (about 55 bpm) and ends racing and pounding (about 160 bpm),
+with a pulse in the controllers. At the end its face fills the sky, jaw hanging open; the face leans
+down over you, one palm comes over the top and blots out the sky, the other closes in from the front,
+the fingers curl, and everything goes black. That is the end of the level.
 
 ![Street view at the start](Docs~/street-view.jpg)
-
-There is no panel or HUD. The rules, warnings (*"Careful... a pigeon"*, *"It is looking at you..."*)
-and the time left (every half minute, then the last ten seconds) come up as big subtitles for a few
-seconds and fade away. When time is up, or when it catches you, the result appears as large text in
-the middle of the view.
-
-![A subtitle](Docs~/subtitle.jpg)
-
-![Time's up](Docs~/result-text.jpg)
 
 ![The Sentinel between the buildings, seen from the street](Docs~/sentinel-far.jpg)
 
@@ -50,23 +48,20 @@ the middle of the view.
 
 ![The grab: the face leans in, a palm over the top](Docs~/grab-face.jpg)
 
-- **Movement:** walk on foot (room scale) or with the **left stick** (push gently to creep; right stick
-  snap-turns). Kept inside the plaza. Locked from the moment a pigeon flies.
-- **Win (default):** outlast the countdown (2 minutes) without startling a pigeon.
-- **Caught (default):** you lose this attempt. Press **A** / trigger to try again: you are put back at
-  the start and the pigeons land on different perches.
-- **Leave:** hold **B** or **Y** for about a second, at any time.
-- **Rule switches:**
-  - **Caught Counts As Win** makes being caught count as facing the fear (a win). The team still has to
-    decide which rule the final game uses (see *Open questions*).
-  - **Any Movement Alerts** brings back the original rule: stand completely still; any movement of the
-    head or hands gives you away (walking is then off).
+- **Movement:** walk on foot (room scale) or with the **left stick** (right stick snap-turns). An
+  invisible wall (`PlayAreaWall`, x −10…10, z −8…14 round the start) keeps you in the open plaza
+  whatever moves you: the stick, the keyboard, or walking in the room (the play space is shifted back). While it hunts you the stick is limited to `huntMaxSpeed` (0.7 m/s); once the grab
+  starts you cannot walk.
+- **The end:** being caught ends the level (`Result` = `Win`: you faced it). There is no retry.
+- **Leave:** hold **B** or **Y** for about a second, at any time (`Result` = `Quit`).
+- **Rule switch:** **Any Movement Alerts** brings back the original rule: any movement of the head or
+  hands gives you away.
 
 ## Try it
 
 1. Open `Assets/Scenes/Megalophobia.unity` and press **Play**.
 2. No headset? It runs with keyboard and mouse (the Acrophobia level's desktop rig):
-   `WASD` walks (hold `Shift` to creep past the pigeon), hold right mouse to look around, `Space`
+   `WASD` walks (hold `Shift` to creep), hold right mouse to look around, `Space`
    confirm, hold `Esc` to leave. Press **`H`** to pretend you moved a hand quickly.
 3. To play it on a Quest, add the scene to the build with
    **Tools > Outlastaphobia > Megalophobia > Add Level To Build Settings**.
@@ -79,8 +74,8 @@ headset too early in the Editor and would otherwise freeze the view). Deactivate
 the keyboard preview back.
 
 The player needs only enough room to stand. The play space is lined up with the start point while the
-screen is black (at the beginning and before each retry). Otherwise the level never moves it; only the
-player's own stick walking (`StickLocomotion`) does, and only during the countdown.
+screen is black at the beginning. Otherwise the level never moves it; only the player's own stick
+walking (`StickLocomotion`) does.
 
 ### What startles the pigeon
 
@@ -89,37 +84,49 @@ count), averaged over a quarter of a second, and how fast the controllers move (
 
 | | Default | Field (on `MegalophobiaLevel`) |
 |---|---|---|
-| Too close, however slowly | 1.3 m | `birdPanicRadius` |
-| Speed matters inside | 5.5 m | `birdAlarmRadius` |
-| Head (walking) faster than | 0.75 m/s | `birdStartleSpeed` |
-| A hand faster than | 1.1 m/s | `birdHandStartleSpeed` |
-| ...for at least | 0.25 s | `birdSustainSeconds` |
-| Ignored at the start of each attempt | 3 s | `motionGraceSeconds` |
+| Too close, however slowly | 0.9 m | `birdPanicRadius` |
+| Speed matters inside | 4 m | `birdAlarmRadius` |
+| Head (walking) faster than | 0.4 m/s | `birdStartleSpeed` |
+| A hand faster than | 0.8 m/s | `birdHandStartleSpeed` |
+| ...for at least | 0.15 s | `birdSustainSeconds` |
+| Ignored at the start (while the view fades in) | 3 s | `motionGraceSeconds` |
+| A pigeon flies off by itself after | 60 s | `maxExploreSeconds` |
 | Tracking jumps (over 1 m in a frame) | ignored | |
 
-These apply to the nearest pigeon. Far from the pigeons anything goes. As you come closer to one it
-gets nervous: it stops pecking, crouches, jerks its head about and twitches its wings; the edges of the
-view darken and a subtitle warns *"Careful... a pigeon"* / *"The pigeon is about to fly!"*. Creeping
-past at a slow walk is fine. Each attempt the pigeons land on perches picked at random from 34 spots
-all round the start (in front, at the sides and behind), at least 10 m from it
-(`StartleBird.minDistance`) and, where possible, 8 m apart (`StartleBird.spacing`).
+These apply to the nearest pigeon. Standing still and looking round slowly is fine; a step is not.
+The pigeons land on spots picked at random from 11 next to the start
+(`StartleBird.minDistance` 1.2 m from it, `spacing` 1.5 m apart).
 
 With **Any Movement Alerts** on, the original speed thresholds on `MotionDetector` apply instead
 (head 0.3 m/s, hands 0.5 m/s, for 0.2 s; head turns and tracking glitches ignored).
 
 ## Status (3 Dec)
 
-- The whole loop plays in the Editor with the desktop preview: intro → countdown → walk about → startle
-  the pigeon → Sentinel turns, comes down and grows → grab → black → result → retry (back at the start,
-  new perch); outlasting it wins; holding B/Y (Esc) leaves.
-- **Automated playtest:** **Tools > Outlastaphobia > Megalophobia > Run Automated Playtest** plays six
-  scenarios at 3x speed: default rules (walking far from the pigeon, creeping up to it, a quick step and a
-  quick hand near it, retry), the Sentinel's stare, eyes and hand gestures, caught-counts-as-win (coming
-  right up to the pigeon), the original any-movement rule, quit during the countdown, and leaving after
-  being caught. 76 checks, all passing. No errors from the level are logged.
+- The whole loop plays in the Editor with the desktop preview: fade in → a step startles a pigeon →
+  one minute: Sentinel turns, comes, snatches, grows, heartbeat speeds up → grab → black → end;
+  holding B/Y (Esc) leaves.
+- **Automated playtest:** **Tools > Outlastaphobia > Megalophobia > Run Automated Playtest** plays five
+  scenarios at 3x speed (with a 30 s hunt): standing still then a quick step, the whole hunt while
+  walking off (it follows, snatches, the heartbeat speeds up, it lasts exactly Hunt Seconds, no text
+  anywhere), the Sentinel's stare, eyes and hand gestures, a pigeon flying off by itself then quitting
+  mid-hunt, the original any-movement rule, and quitting before it notices you. 64 checks, all passing.
+  No errors from the level are logged.
 - **Shaders:** **Tools > Outlastaphobia > Megalophobia > Check Shaders For Android** compiles every
   shader the level uses for Android (Vulkan and GLES3) with each material's keywords. 128 programs, 0
   errors.
+- **Nothing goes through anything.** Every frame, after it is posed, the Sentinel checks points on its
+  real shapes (the outermost vertices of the face, the jaw, each palm and every finger segment, picked
+  once at start) against the city's rooftop heights: the head is lifted out of any roof or the ground,
+  a hand that would go into the head is moved out sideways (during the grab the face moves back
+  instead), and each hand, fingers and all, is lifted out of roofs and the ground. No physics; a few
+  hundred height lookups a frame. Switch: `resolveContacts`; gaps: `handGroundGap`, `handHeadGap`.
+  The same real shapes are used beforehand, so little has to be fixed afterwards: the head's resting
+  height, where a hand is put down, and a resting hand steps elsewhere before it grows into a building
+  beside it. For the grab there has to be room: the face stops further off (`stopDistance` 0.8,
+  `grabFaceForward` 0.72) so both hands fit between it and the player, and the plaza runs from
+  z −30 to 150 (the city block behind the start and the one beyond the far end are left out), so
+  the back of its head and the hand over the player are not over buildings. Not covered: the small
+  street furniture (lamps, benches, bollards) is not in the height map, so a hand can pass a lamp post.
 - **The Sentinel model** is about 217k triangles (head 60k, teeth, jaw, eyes, two hands with 15 jointed
   finger segments each), one material for skin and one for the eyes.
 - **Not yet tried on a real headset.** See *Needs testing on a headset* below.
@@ -131,25 +138,20 @@ Everything goes through the `MegalophobiaLevel` component on `Megalophobia_Level
 
 | What you need | Use |
 |---|---|
-| Know when the player survives the countdown | `onSurvived` (UnityEvent) |
-| Know when the player is caught | `onCaught` (UnityEvent). Raised on every catch, whichever rule is on |
+| Know when the player is caught (the end) | `onCaught` (UnityEvent) |
 | Know when the player leaves | `onPlayerQuit` (UnityEvent) |
-| Other moments | `onLevelStarted` (countdown starts), `onAlerted` (the bird gave the player away) |
+| Other moments | `onLevelStarted` (the plaza fades in), `onAlerted` (a pigeon gave the player away: the minute starts) |
 | One callback for the end, from code | `MegalophobiaLevel.Finished += (level, result) => ...`, raised once per play |
-| How it ended | `Result`: `Win`, `Lose` or `Quit` (`None` while playing) |
-| Numbers for a results screen | `ElapsedSeconds` (time spent in attempts), `AlertCount`, `AttemptCount` |
+| How it ended | `Result`: `Win` (caught: faced it) or `Quit` (`None` while playing) |
+| Numbers | `ExploreSeconds` (before it noticed), `HuntElapsedSeconds`, `HuntRemainingSeconds`, `Hunt01` |
 | Where the level is | `State` (`Intro`, `Endure`, `Alert`, `Approach`, `Grab`, `Lost`, `Won`, `Quit`), `RemainingSeconds` |
-| Your own retry / quit buttons | `Retry()`, `Quit()` (and untick **Handle Quit Input**) |
+| Your own quit button | `Quit()` (and untick **Handle Quit Input**) |
 | Go back to the hub afterwards | **Return Scene Name** (default `MuseumHub`); only used if that scene is in the build list |
 
 When `Finished` is raised:
 
-- after winning (`Win`)
-- after being caught with **Caught Counts As Win** on (`Win`)
-- after leaving (`Quit`, or `Lose` when the player leaves from the "caught" screen)
-
-With the default rule, being caught does **not** raise `Finished`, because the player can still try
-again.
+- after being caught, once the screen is black (`Win`)
+- after leaving (`Quit`)
 
 Things you will probably want to change when the shared pieces exist:
 
@@ -165,7 +167,7 @@ Things you will probably want to change when the shared pieces exist:
 ```
 Assets/Megalophobia/
   Scripts/   runtime (namespace Outlastaphobia.Megalophobia)
-    MegalophobiaLevel.cs     state machine, rules, events, results, retry/quit
+    MegalophobiaLevel.cs     state machine, rules, the two-minute hunt, events, quit
     MotionDetector.cs        head/hand speed detection with grace time and glitch filter
     Sentinel.cs              rooftop crawl, survey, glances, stares, eyes, jaw, voice, hand gestures,
                              turn, approach + growth, grab; Footstep event per hand landing / tap
@@ -173,7 +175,6 @@ Assets/Megalophobia/
     StickLocomotion.cs       left-stick walking / right-stick snap turn on a headset
     CityHeightField.cs       rooftop height grid the builder fills in; keeps the head and hands on top
     StartleBird.cs           a pigeon (random perch, idle, nervous, shriek, fly off, reset)
-    HeadCaption.cs           big subtitle / centre text with no panel, fades in and out
     MegalophobiaAmbience.cs  sound mix (drone, wind, hum, heartbeat, one-shots)
     QuakeFeedback.cs         heavy step -> rumble, vignette pulse, rocking props, dust
     ShakeProp.cs             damped rocking of a lamp or a hanging sign
@@ -203,17 +204,16 @@ only `Megalophobia_Level` and `Megalophobia_Player`; anything else you add to th
 Everything is a field in the Inspector.
 
 - **Level Logic › MegalophobiaLevel:**
-  - `endureSeconds` (120)
-  - `motionGraceSeconds` (3)
+  - `huntSeconds` (60: from the shriek until the hands have closed), `huntMaxSpeed` (0.7 m/s)
+  - `motionGraceSeconds` (3), `maxExploreSeconds` (60)
   - the pigeon: `birdPanicRadius`, `birdAlarmRadius`, `birdStartleSpeed`, `birdHandStartleSpeed`,
     `birdSustainSeconds`
   - `anyMovementAlerts` (off)
-  - intro length
+  - `introSeconds` (black before the fade-in)
   - `shriekToTurnSeconds`
   - `alertPauseSeconds`
   - `grabFadeStart`
   - `caughtHoldSeconds`
-  - `caughtCountsAsWin`
   - `playerHeightOverride` (0 = measure from the headset: eye height + 10 cm)
   - `returnSceneName`
   - `returnDelaySeconds`
@@ -226,7 +226,7 @@ Everything is a field in the Inspector.
   - `headClearance` and `headFootprint` (how the head sits on the roofs; it never goes into a building)
   - `patrolLookDownAngle` (24°), `lookAroundAngle`, `glanceInterval` (the jerky head turns)
   - prowling round the player: `orbitCentre` (the start point; it follows the player's head once the
-    countdown starts), `orbitRadius` (70–140 m, further where the plaza is in the way), `orbitStep`
+    plaza has faded in), `orbitRadius` (70–140 m, further where the plaza is in the way), `orbitStep`
     (40–110° per move), `orbitFrontBias`, `keepOutMin`/`keepOutMax` (the open plaza its head stays off),
     `waypointPause` (11 s at each stop)
   - looming: `surveyRise`, `surveyRiseSeconds`, `surveyLookDown` (rising over the roofs at each stop)
@@ -250,11 +250,13 @@ Everything is a field in the Inspector.
   - `dustAtFullStrength`
 - **Level Logic › EdgeVignette:** `pulseDecay`, `baselineSpeed`. The look is set by the `Overlay_Vignette`
   material (inner/outer radius).
-- **Atmosphere › Startle Bird 1–6:** `perches`, `minDistance`, `spacing`, `chirpInterval`, `flySpeed`.
+- **Atmosphere › Startle Bird 1–3:** `perches`, `minDistance`, `spacing`, `chirpInterval`, `flySpeed`.
   The number of pigeons is `PigeonCount` in the builder.
-- **Level Logic › MegalophobiaLevel:** `subtitleSeconds` (4 s per subtitle), `introSeconds` (title).
-- **Level Logic › Centre Text / Subtitles (HeadCaption):** `distance`, `verticalOffset`, `fadeSeconds`;
-  the font size is on the Text child.
+- **Atmosphere › Audio › MegalophobiaAmbience:** the heartbeat: `heartRate` (52–165 bpm),
+  `heartVolume`, `heartHapticsFrom`.
+- **Sentinel › snatching during the approach:** `snatchInterval` (10 s early, 4 s late), `snatchFrom`,
+  `snatchMiss` (fingertips land 30 m short at first, 3 m at the end). `approachSeconds` is set by the
+  level from `huntSeconds`.
 
 ## Assets used
 
@@ -275,7 +277,7 @@ teeth clicks and the scrape of its fingers on the roofs) are generated in code.
 | Shader `Outlastaphobia/Dusk Sky` | sky |
 | Shaders `City Building` and `City Ground` | the giant city and its streets |
 | Shader `Soft Sprite` | lamp halos, dust |
-| Shader `Overlay Color` | fade, text backdrop |
+| Shader `Overlay Color` | fade |
 | Sound `wind_low_loop.wav` | empty-street wind |
 | Sound `heartbeat_loop.wav` | heartbeat |
 | Sound `wing_flutter.wav` | the pigeon taking off |
@@ -315,8 +317,8 @@ depends on that folder. If either level changes them, both are affected. Moving 
 
 ## Open questions and unfinished work
 
-- **The win/lose rule needs team confirmation.** The default is "surviving the countdown wins; being
-  caught loses and you can retry". The alternative is one tick away (`caughtCountsAsWin`).
+- **The ending needs team confirmation.** Being caught always ends the level and counts as `Win`
+  (the player faced it for a minute); there is no way to escape and no retry.
 - **Not in the build list yet**, and the hub has no door to this level. The menu item is there; run it
   when the team agrees.
 - **Greybox art:**
