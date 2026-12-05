@@ -6,8 +6,14 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/MuseumHub.unity
+    guid: 7ea7f221c3e0b894b886f0a4fb74358e
+  - enabled: 1
+    path: Assets/Scenes/Acrophobia.unity
+    guid: 4efcebed0682e4e108314d3b6daa6926
+  - enabled: 1
+    path: Assets/Scenes/Megalophobia.unity
+    guid: 9d068a03ca60149eaa4548594f778800
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 00e6b83482bf4cd41ba523fb805fa2ad, type: 2}

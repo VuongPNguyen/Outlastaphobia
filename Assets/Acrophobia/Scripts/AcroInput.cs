@@ -8,15 +8,10 @@ namespace Outlastaphobia.Acrophobia
     /// <summary>Buttons the level listens to. Works with Touch controllers and with a keyboard in the Editor.</summary>
     public static class AcroInput
     {
-        const OVRInput.RawButton ConfirmButtons =
-            OVRInput.RawButton.A | OVRInput.RawButton.X | OVRInput.RawButton.RIndexTrigger | OVRInput.RawButton.LIndexTrigger;
-
         const OVRInput.RawButton QuitHoldButtons = OVRInput.RawButton.B | OVRInput.RawButton.Y;
 
-        /// <summary>A / X / either trigger, or Space / Enter on the keyboard.</summary>
         public static bool ConfirmPressed()
         {
-            if (OVRInput.GetDown(ConfirmButtons)) return true;
             Keyboard keyboard = Keyboard.current;
             return keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame);
         }
@@ -24,7 +19,7 @@ namespace Outlastaphobia.Acrophobia
         /// <summary>True while the "I want out" input is held: B or Y on a controller, or Escape on the keyboard.</summary>
         public static bool QuitHeld()
         {
-            if (OVRInput.Get(QuitHoldButtons)) return true;
+            if (OVRInput.Get(QuitHoldButtons) || OVRInput.Get(QuitHoldButtons, OVRInput.Controller.Touch)) return true;
             Keyboard keyboard = Keyboard.current;
             return keyboard != null && keyboard.escapeKey.isPressed;
         }
