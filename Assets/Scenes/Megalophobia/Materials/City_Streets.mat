@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: City_Streets
-  m_Shader: {fileID: 4800000, guid: 4a28f99d0891e4bd89bd7edc2eba7916, type: 3}
+  m_Shader: {fileID: 4800000, guid: ddfe9effd6584afabc6bc9f6dd85ae9f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

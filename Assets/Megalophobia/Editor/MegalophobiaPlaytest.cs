@@ -450,6 +450,13 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             rig.walk.headLocalPosition = origin;
             Check(level.State == MegalophobiaState.Explore, "standing still next to the pigeons is fine");
 
+            level.locomotion.Turn(45f);
+            yield return Wait(0.5f);
+            level.locomotion.Turn(-45f);
+            yield return Wait(0.5f);
+            Check(level.State == MegalophobiaState.Explore && !level.HuntStarted && alertedCount == 0,
+                "snap turning while standing still does not startle a pigeon or alert the giant");
+
             // One quick step: a pigeon shrieks, they all fly, and the hunt begins.
             Transform root = level.PlayerRigRoot;
             yield return WalkHead(rig.walk, Vector3.right, 0.7f, 0.5f);

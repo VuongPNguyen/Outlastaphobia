@@ -22,9 +22,9 @@ namespace Outlastaphobia.Interaction
 
         public enum Zone { Away, Near, Inside }
 
-        const float InsideFront = 0.15f;
+        const float InsideFront = 0.3f;
         const float InsideDepth = 0.3f;
-        const float NearFront = 0.5f;
+        const float NearFront = 0.6f;
         const float InsideMargin = 0.15f;
         const float NearMargin = 0.3f;
 
@@ -35,12 +35,28 @@ namespace Outlastaphobia.Interaction
         [Tooltip("A point inside the hall. The side of a painting facing it is the front.")]
         public Vector3 roomCentre = Vector3.zero;
         [Tooltip("Seconds a hand must stay inside the painting.")]
-        public float holdSeconds = 1f;
+        public float holdSeconds = 0.5f;
         [Tooltip("Seconds a hand may drop out without restarting the hold.")]
         public float graceSeconds = 0.2f;
         public float fadeSeconds = 0.6f;
         [Tooltip("Metres in front of the painting where the player returns after a level.")]
         public float returnDistance = 1.75f;
+
+        [Header("Controller rays")]
+        public LineRenderer leftRay;
+        public LineRenderer rightRay;
+        [Tooltip("Ray length when it points at no painting, metres.")]
+        public float rayLength = 3f;
+
+        public Func<OVRInput.Controller, bool> Connected = side => OVRInput.IsControllerConnected(side);
+        public Func<OVRInput.Controller, bool> TriggerDown = side =>
+        {
+            OVRInput.RawButton trigger = side == OVRInput.Controller.LTouch ? OVRInput.RawButton.LIndexTrigger : OVRInput.RawButton.RIndexTrigger;
+            return OVRInput.GetDown(trigger, side) || OVRInput.GetDown(trigger, OVRInput.Controller.Touch);
+        };
+
+        OVRCameraRig rig;
+        OVRHand leftTracked, rightTracked;
 
         ScreenFader fader;
         bool loading;
@@ -84,7 +100,7 @@ namespace Outlastaphobia.Interaction
 
         void Start()
         {
-            var rig = FindAnyObjectByType<OVRCameraRig>();
+            rig = FindAnyObjectByType<OVRCameraRig>();
             if (rig == null)
             {
                 Debug.LogError("[PaintingEntry] No OVRCameraRig in the scene.", this);
@@ -93,13 +109,15 @@ namespace Outlastaphobia.Interaction
             }
             LeftHand = rig.leftHandAnchor;
             RightHand = rig.rightHandAnchor;
+            leftTracked = LeftHand.GetComponentInChildren<OVRHand>(true);
+            rightTracked = RightHand.GetComponentInChildren<OVRHand>(true);
             fader = GetComponent<ScreenFader>();
             fader.AttachTo(rig.centerEyeAnchor);
             fader.SetImmediate(1f, Color.black);
-            StartCoroutine(Arrive(rig));
+            StartCoroutine(Arrive());
         }
 
-        IEnumerator Arrive(OVRCameraRig rig)
+        IEnumerator Arrive()
         {
             loading = true;
             Transform head = rig.centerEyeAnchor;
@@ -128,15 +146,47 @@ namespace Outlastaphobia.Interaction
             Destroy(target.gameObject);
         }
 
+        public static bool RayHits(Transform canvas, Vector3 room, Ray ray, out float distance)
+        {
+            if (!new Plane(FrontOf(canvas, room), canvas.position).Raycast(ray, out distance)) return false;
+            Vector3 local = canvas.InverseTransformPoint(ray.GetPoint(distance));
+            return Mathf.Abs(local.x) <= 0.5f && Mathf.Abs(local.y) <= 0.5f;
+        }
+
+        Painting Aim(OVRInput.Controller side, Transform controller, OVRHand hand, LineRenderer line)
+        {
+            line.enabled = !resultScreen.IsOpen && Connected(side) && (hand == null || !hand.IsTracked);
+            Painting hit = null;
+            if (line.enabled)
+            {
+                var ray = new Ray(controller.position, controller.forward);
+                float length = rayLength;
+                if (!loading)
+                    foreach (Painting p in paintings)
+                        if (RayHits(p.canvas.transform, roomCentre, ray, out float d))
+                        {
+                            hit = p;
+                            length = d;
+                        }
+                line.SetPosition(0, ray.origin);
+                line.SetPosition(1, ray.GetPoint(length));
+            }
+            return hit;
+        }
+
         void Update()
         {
+            Painting left = Aim(OVRInput.Controller.LTouch, rig.leftControllerAnchor, leftTracked, leftRay);
+            Painting right = Aim(OVRInput.Controller.RTouch, rig.rightControllerAnchor, rightTracked, rightRay);
             if (loading || resultScreen.IsOpen) return;
+            if (left != null && TriggerDown(OVRInput.Controller.LTouch)) { EnterLevel(left.sceneName); return; }
+            if (right != null && TriggerDown(OVRInput.Controller.RTouch)) { EnterLevel(right.sceneName); return; }
             foreach (Painting p in paintings)
             {
-                Zone left = ZoneOf(p.canvas.transform, roomCentre, LeftHand.position);
-                Zone right = ZoneOf(p.canvas.transform, roomCentre, RightHand.position);
-                p.zone = left > right ? left : right;
-                p.glow.SetActive(p.zone != Zone.Away);
+                Zone a = ZoneOf(p.canvas.transform, roomCentre, LeftHand.position);
+                Zone b = ZoneOf(p.canvas.transform, roomCentre, RightHand.position);
+                p.zone = a > b ? a : b;
+                p.glow.SetActive(p.zone != Zone.Away || p == left || p == right);
 
                 if (p.zone == Zone.Inside)
                 {

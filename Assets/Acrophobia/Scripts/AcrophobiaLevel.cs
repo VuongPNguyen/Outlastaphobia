@@ -176,6 +176,8 @@ namespace Outlastaphobia.Acrophobia
             StartCoroutine(QuitRoutine());
         }
 
+        public void ForgiveStep() => unsupportedTime = -1f;
+
         // ------------------------------------------------------------------ per-frame logic
 
         void Update()

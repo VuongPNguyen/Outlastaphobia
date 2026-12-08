@@ -919,7 +919,7 @@ namespace Outlastaphobia.Megalophobia.EditorTools
             mCity.SetColor("_RoofColor", new Color(0.05f, 0.05f, 0.06f));
             SetSun(mCity);
 
-            mGround = Custom("City_Streets", "Outlastaphobia/City Ground");
+            mGround = Custom("City_Streets", "Outlastaphobia/Megalophobia City Ground");
             mGround.SetFloat("_BlockSize", BlockSize);
             mGround.SetFloat("_StreetWidth", StreetWidth);
             mGround.SetVector("_GridOffset", new Vector4(BlockSize / 2f, CityBlockZOffset + BlockSize / 2f, 0, 0));

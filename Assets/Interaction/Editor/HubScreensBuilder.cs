@@ -64,7 +64,7 @@ namespace Outlastaphobia.Interaction.EditorTools
             if (lines[1] == "Acrophobia")
             {
                 intro.setupPanel = Message(root.transform, input, "Setup Panel", "Acrophobia", "The fear of heights",
-                    "Stand at one end of your play space.\nTurn until the glowing path (3 m) fits inside it.\nThen press Continue.",
+                    "Stand at one end of your play space.\nTurn your body until the glowing path (3 m) fits inside it.\nThen press Continue.",
                     out intro.setupButton);
                 intro.setupPanel.GetComponent<PanelPointer>().followAngle = 20f;
                 intro.fallPanel = Message(root.transform, input, "Fall Panel", "You fell.", "",
@@ -142,12 +142,13 @@ namespace Outlastaphobia.Interaction.EditorTools
             var pointer = rect.gameObject.AddComponent<PanelPointer>();
             pointer.input = input;
             pointer.controllerRay = Ray(rect, "Controller Ray");
+            pointer.leftControllerRay = Ray(rect, "Left Controller Ray");
             pointer.leftHandRay = Ray(rect, "Left Hand Ray");
             pointer.rightHandRay = Ray(rect, "Right Hand Ray");
             return pointer;
         }
 
-        static LineRenderer Ray(RectTransform parent, string name)
+        static LineRenderer Ray(Transform parent, string name)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -175,13 +176,24 @@ namespace Outlastaphobia.Interaction.EditorTools
             return root.gameObject;
         }
 
-        public static void BuildSigns(Scene scene, Transform featureCanvas, Transform eastCanvas, float returnDistance)
+        public static LineRenderer BuildHubRay(Transform parent, string side) => Ray(parent, side + " Hub Ray");
+
+        public static void BuildStartSign(Scene scene, Transform spawn)
+        {
+            Vector3 position = spawn.position + spawn.forward * 1.8f + spawn.right * 0.75f;
+            Transform top = Stand(scene, "Interaction_Sign_Start", position,
+                Quaternion.LookRotation(Vector3.ProjectOnPlane(position - spawn.position, Vector3.up)));
+            Line(top, "Prompt", 0f, 0.36f, Font("Inter-Regular"), 0.48f, Cream,
+                "Reach into a painting, or point at it and pull the trigger, to face its fear.");
+        }
+
+        public static void BuildSigns(Scene scene, Transform acrophobiaCanvas, Transform megalophobiaCanvas, float returnDistance)
         {
             const string leave = LevelIntroBuilder.Leave;
-            Sign(scene, "Interaction_Sign_Acrophobia", featureCanvas, returnDistance,
+            Sign(scene, "Interaction_Sign_Acrophobia", acrophobiaCanvas, returnDistance,
                 "Level 1 · Easy", "Acrophobia", "The fear of heights",
                 "Needs about 3 m of clear floor.\nGoal: Walk the plank to the beacon on the far side.", leave);
-            Sign(scene, "Interaction_Sign_Megalophobia", eastCanvas, returnDistance,
+            Sign(scene, "Interaction_Sign_Megalophobia", megalophobiaCanvas, returnDistance,
                 "Level 2 · Hard", "Megalophobia", "The fear of very large things",
                 "Goal: Stay still. Once you're spotted, endure one minute.", leave);
         }
@@ -191,17 +203,28 @@ namespace Outlastaphobia.Interaction.EditorTools
         {
             TMP_FontAsset titleFont = Font("CormorantGaramond-SemiBold");
             TMP_FontAsset bodyFont = Font("Inter-Regular");
-            Material wood = Material("Interaction_SignWood", Wood);
-            Material gold = Material("Interaction_SignGold", Gold);
-
-            Replace(scene, name);
-            var root = new GameObject(name).transform;
             Vector3 position = canvas.position - canvas.forward * 0.75f - canvas.right * (canvas.lossyScale.x * 0.5f + 0.2f);
             position.y = 0f;
             Vector3 viewer = canvas.position - canvas.forward * returnDistance;
             viewer.y = 0f;
             Vector3 look = Vector3.Slerp(canvas.forward, (position - viewer).normalized, 0.5f);
-            root.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.ProjectOnPlane(look, Vector3.up)));
+            Transform top = Stand(scene, name, position, Quaternion.LookRotation(Vector3.ProjectOnPlane(look, Vector3.up)));
+
+            Line(top, "Level", 0.195f, 0.04f, bodyFont, 0.24f, Gold, level);
+            Line(top, "Title", 0.13f, 0.085f, titleFont, 0.72f, Gold, title);
+            Line(top, "Fear", 0.065f, 0.04f, bodyFont, 0.25f, Cream, fear);
+            Line(top, "Goal", -0.045f, 0.15f, bodyFont, 0.27f, Cream, goal);
+            Line(top, "Leave", -0.175f, 0.1f, bodyFont, 0.22f, Cream, leave);
+        }
+
+        static Transform Stand(Scene scene, string name, Vector3 position, Quaternion rotation)
+        {
+            Material wood = Material("Interaction_SignWood", Wood);
+            Material gold = Material("Interaction_SignGold", Gold);
+
+            Replace(scene, name);
+            var root = new GameObject(name).transform;
+            root.SetPositionAndRotation(position, rotation);
 
             Part(PrimitiveType.Cylinder, "Base", root, new Vector3(0f, 0.015f, 0f), new Vector3(0.36f, 0.015f, 0.36f), gold);
             Part(PrimitiveType.Cylinder, "Post", root, new Vector3(0f, 0.43f, 0f), new Vector3(0.05f, 0.42f, 0.05f), gold);
@@ -212,12 +235,7 @@ namespace Outlastaphobia.Interaction.EditorTools
             top.localRotation = Quaternion.Euler(45f, 0f, 0f);
             Part(PrimitiveType.Cube, "Border", top, new Vector3(0f, 0f, 0.012f), new Vector3(0.62f, 0.5f, 0.02f), gold);
             Part(PrimitiveType.Cube, "Board", top, Vector3.zero, new Vector3(0.595f, 0.475f, 0.024f), wood);
-
-            Line(top, "Level", 0.195f, 0.04f, bodyFont, 0.24f, Gold, level);
-            Line(top, "Title", 0.13f, 0.085f, titleFont, 0.72f, Gold, title);
-            Line(top, "Fear", 0.065f, 0.04f, bodyFont, 0.25f, Cream, fear);
-            Line(top, "Goal", -0.045f, 0.15f, bodyFont, 0.27f, Cream, goal);
-            Line(top, "Leave", -0.175f, 0.1f, bodyFont, 0.22f, Cream, leave);
+            return top;
         }
 
         static void Line(Transform parent, string name, float y, float height, TMP_FontAsset font, float size, Color color, string text)
