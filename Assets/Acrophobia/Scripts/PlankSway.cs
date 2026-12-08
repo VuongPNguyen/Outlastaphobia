@@ -21,6 +21,8 @@ namespace Outlastaphobia.Acrophobia
         public float maxRoll = 1.3f;
         [Tooltip("The plank creaks every time the player has moved this far along it.")]
         public float stepDistance = 0.3f;
+        [Tooltip("How far the plank dips, then springs back, with each of those steps, in metres.")]
+        public float stepBounce = 0.012f;
 
         [Header("Audio")]
         public AudioSource creakSource;
@@ -39,6 +41,7 @@ namespace Outlastaphobia.Acrophobia
         float loadPosition = 0.5f;
         float lastCreakMetres = -10f;
         float jolt;
+        float step;          // 1 just after a footstep, back to 0 a quarter of a second later
         int lastCreakIndex = -1;
 
         void Awake()
@@ -82,6 +85,7 @@ namespace Outlastaphobia.Acrophobia
 
         void Creak(Vector3 headWorldPosition)
         {
+            step = 1f;
             if (creakSource == null || creaks == null || creaks.Length == 0) return;
 
             int index = Random.Range(0, creaks.Length);
@@ -107,12 +111,13 @@ namespace Outlastaphobia.Acrophobia
         {
             weight = Mathf.MoveTowards(weight, targetWeight, Time.deltaTime * 3f);
             jolt = Mathf.MoveTowards(jolt, 0f, Time.deltaTime * 1.8f);
+            step = Mathf.MoveTowards(step, 0f, Time.deltaTime * 4f);
 
             float sway = (Mathf.PerlinNoise(Time.time * 1.1f, 3.7f) - 0.5f) * 2f;
             float flutter = (Mathf.PerlinNoise(Time.time * 6.5f, 9.1f) - 0.5f) * 2f;
             float rollDegrees = maxRoll * (sway * (0.35f + 0.65f * weight) + flutter * 0.5f * Gust);
             float rollSlope = Mathf.Tan(rollDegrees * Mathf.Deg2Rad);
-            float sag = maxSag * weight + 0.02f * Mathf.Sin(jolt * Mathf.PI) * jolt;
+            float sag = maxSag * weight + 0.02f * Mathf.Sin(jolt * Mathf.PI) * jolt + stepBounce * Mathf.Sin(step * Mathf.PI) * weight;
             float bounce = Mathf.Sin(Time.time * 19f) * 0.0025f * (jolt + Gust * 0.3f);
 
             float p = loadPosition;

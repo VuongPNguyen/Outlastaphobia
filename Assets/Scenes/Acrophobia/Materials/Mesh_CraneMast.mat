@@ -28,10 +28,10 @@ Material:
     - _Pattern: 2
     - _Thickness: 0.12
     m_Colors:
-    - _AmbientColor: {r: 0.3, g: 0.31, b: 0.44, a: 1}
+    - _AmbientColor: {r: 0.46, g: 0.5, b: 0.58, a: 1}
     - _Cells: {r: 1, g: 102.49999, b: 0, a: 0}
     - _Color: {r: 0.75, g: 0.55, b: 0.1, a: 1}
-    - _SunColor: {r: 1, g: 0.62, b: 0.38, a: 1}
-    - _SunDir: {r: -0.61910295, g: 0.15976849, b: 0.76888585, a: 0}
+    - _SunColor: {r: 1, g: 0.96, b: 0.88, a: 1}
+    - _SunDir: {r: 0.5504935, g: 0.74197584, b: -0.38266012, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

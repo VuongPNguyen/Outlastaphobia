@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: City_Roof
+  m_Shader: {fileID: 4800000, guid: 75c9cdc300b5b4ea1856fa2a88c1650c, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 1a1840e6ddc8a4a84b0849762177630a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ShadowTex:
+        m_Texture: {fileID: 2800000, guid: b1c81365af4064f7cbcd1e7777ce177e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SkyTex:
+        m_Texture: {fileID: 2800000, guid: fa53b6f6d31a741b9ba1a512b79dd0e9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _GlassLevel: 0
+    - _GlassStrength: 0
+    - _GroundY: -200
+    - _SkyRotation: 0.74852216
+    m_Colors:
+    - _AmbientGround: {r: 0.32, g: 0.31, b: 0.3, a: 1}
+    - _AmbientSky: {r: 0.5, g: 0.58, b: 0.72, a: 1}
+    - _ShadowRect: {r: -720, g: -710, b: 0.00069444446, a: 0.00069444446}
+    - _StreetReflection: {r: 0.19999996, g: 0.20999995, b: 0.22999996, a: 1}
+    - _SunColor: {r: 1, g: 0.96, b: 0.88, a: 1}
+    - _SunDir: {r: 0.5504935, g: 0.74197584, b: -0.38266012, a: 0}
+    - _Tint: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
