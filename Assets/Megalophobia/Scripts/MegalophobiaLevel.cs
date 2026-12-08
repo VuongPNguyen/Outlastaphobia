@@ -539,6 +539,19 @@ namespace Outlastaphobia.Megalophobia
             sentinel.SetHeightMultiplier(sentinel.HeightMultiplier);
         }
 
+        public void Resettle(float seconds)
+        {
+            graceUntil = Mathf.Max(graceUntil, Time.time + seconds);
+            hasLastHead = false;
+            birdAbove = 0f;
+            if (detector != null) detector.Forget();
+        }
+
+        public void Remeasure()
+        {
+            if (PlayerHeight > 0f) MeasurePlayer();
+        }
+
         void SetState(MegalophobiaState next)
         {
             State = next;

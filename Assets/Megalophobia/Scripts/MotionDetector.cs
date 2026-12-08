@@ -99,6 +99,12 @@ namespace Outlastaphobia.Megalophobia
             foreach (Sensor s in sensors) ResetSensor(s);
         }
 
+        public void Forget()
+        {
+            headTurn.hasLast = false;
+            foreach (Sensor s in sensors) s.hasLast = false;
+        }
+
         public void Disarm()
         {
             Armed = false;

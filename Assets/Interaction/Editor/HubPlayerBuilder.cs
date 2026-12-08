@@ -95,21 +95,26 @@ namespace Outlastaphobia.Interaction.EditorTools
             AddHand(handPrefab, rig.leftHandAnchor, "HandLeft");
             AddHand(handPrefab, rig.rightHandAnchor, "HandRight");
 
+            WalkInPlaceBuilder.AddComfort(scene, player, feature.position - spawn.position);
+
             var entry = player.AddComponent<PaintingEntry>();
             entry.resultScreen = HubScreensBuilder.BuildResultScreen(scene);
-            HubScreensBuilder.BuildSigns(scene, feature.Find("Canvas"), east.Find("Canvas"), entry.returnDistance);
+            HubScreensBuilder.BuildSigns(scene, east.Find("Canvas"), feature.Find("Canvas"), entry.returnDistance);
+            HubScreensBuilder.BuildStartSign(scene, spawn);
+            entry.leftRay = HubScreensBuilder.BuildHubRay(player.transform, "Left");
+            entry.rightRay = HubScreensBuilder.BuildHubRay(player.transform, "Right");
             entry.paintings = new[]
             {
-                Door(scene, feature, "Acrophobia", entry.roomCentre),
-                Door(scene, east, "Megalophobia", entry.roomCentre),
+                Door(scene, feature, "Megalophobia", entry.roomCentre),
+                Door(scene, east, "Acrophobia", entry.roomCentre),
             };
             foreach (GameObject root in scene.GetRootGameObjects())
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                     if (t.name.StartsWith("TeleportPad (placeholder)")) t.gameObject.SetActive(false);
             player.GetComponent<ScreenFader>().fadeMaterial = fadeMaterial;
 
-            Plaque(feature, "EXHIBIT I", "Acrophobia", "The fear of heights");
-            Plaque(east, "EXHIBIT II", "Megalophobia", "The fear of very large things");
+            Plaque(feature, "EXHIBIT I", "Megalophobia", "The fear of very large things");
+            Plaque(east, "EXHIBIT II", "Acrophobia", "The fear of heights");
             Plaque(west, "EXHIBIT III", "Coming Soon", "This gallery is being prepared.");
             ComingSoon(scene, west, ropeFrame, rope, emptyCanvas);
 

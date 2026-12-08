@@ -1,5 +1,6 @@
 // Outlastaphobia - Megalophobia level: walking round the plaza with the left thumbstick.
 
+using System;
 using Outlastaphobia.Acrophobia;
 using UnityEngine;
 
@@ -34,6 +35,9 @@ namespace Outlastaphobia.Megalophobia
         /// <summary>Current walking speed from the stick, m/s.</summary>
         public float Speed { get; private set; }
 
+        public Func<Vector2> ReadTurn = RightStick;
+        public Func<bool> TurnConnected = RightConnected;
+
         Transform head, rigRoot;
         Vector3 velocity;
         bool snapReady = true;
@@ -42,6 +46,36 @@ namespace Outlastaphobia.Megalophobia
         {
             head = playerHead;
             rigRoot = playerRigRoot;
+        }
+
+        public static Vector2 RightStick()
+        {
+            Vector2 stick = OVRInput.Get(OVRInput.RawAxis2D.RThumbstick);
+            return stick != Vector2.zero ? stick : OVRInput.Get(OVRInput.RawAxis2D.RThumbstick, OVRInput.Controller.Touch);
+        }
+
+        public static bool RightConnected() => OVRInput.IsControllerConnected(OVRInput.Controller.RTouch);
+
+        public static int SnapStep(Vector2 stick, bool connected, ref bool ready)
+        {
+            float x = Mathf.Abs(stick.x);
+            if (!connected || x < 0.3f)
+            {
+                ready = true;
+                return 0;
+            }
+            if (!ready || x <= 0.8f || x <= Mathf.Abs(stick.y)) return 0;
+            ready = false;
+            return stick.x > 0f ? 1 : -1;
+        }
+
+        public void Turn(float angle)
+        {
+            if (head == null || rigRoot == null) return;
+            rigRoot.RotateAround(head.position, Vector3.up, angle);
+            velocity = Quaternion.Euler(0f, angle, 0f) * velocity;
+            var detector = GetComponent<MotionDetector>();
+            if (detector != null) detector.Forget();
         }
 
         void Update()
@@ -74,16 +108,8 @@ namespace Outlastaphobia.Megalophobia
             Speed = delta.magnitude / dt;
 
             if (!snapTurn) return;
-            float turn = AllowMove ? OVRInput.Get(OVRInput.RawAxis2D.RThumbstick).x : 0f;
-            if (snapReady && Mathf.Abs(turn) > 0.75f)
-            {
-                rigRoot.RotateAround(head.position, Vector3.up, Mathf.Sign(turn) * snapAngle);
-                snapReady = false;
-            }
-            else if (Mathf.Abs(turn) < 0.3f)
-            {
-                snapReady = true;
-            }
+            int step = SnapStep(ReadTurn(), AllowMove && TurnConnected(), ref snapReady);
+            if (step != 0) Turn(step * snapAngle);
         }
     }
 }

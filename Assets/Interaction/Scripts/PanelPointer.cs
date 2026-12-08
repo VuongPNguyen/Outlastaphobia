@@ -8,6 +8,7 @@ namespace Outlastaphobia.Interaction
     {
         public OVRInputModule input;
         public LineRenderer controllerRay;
+        public LineRenderer leftControllerRay;
         public LineRenderer leftHandRay;
         public LineRenderer rightHandRay;
         [Tooltip("Metres in front of the player. Close enough to touch.")]
@@ -51,6 +52,15 @@ namespace Outlastaphobia.Interaction
         }
 
         public void Close() => input.gameObject.SetActive(false);
+
+        public void Recentre()
+        {
+            if (rig == null || !input.gameObject.activeSelf) return;
+            yaw = HeadYaw();
+            recentring = false;
+            origin = rig.trackingSpace.position;
+            Place();
+        }
 
         OVRHand Prepare(Transform anchor)
         {
@@ -146,15 +156,14 @@ namespace Outlastaphobia.Interaction
             if (!isActiveAndEnabled || !input.gameObject.activeSelf) return;
             Touch(1, rightTip);
             if (!isActiveAndEnabled || !input.gameObject.activeSelf) return;
-            bool leftTracked = DrawHand(leftHandRay, left);
-            bool rightTracked = DrawHand(rightHandRay, right);
+            leftControllerRay.enabled = !DrawHand(leftHandRay, left);
+            if (leftControllerRay.enabled) Draw(leftControllerRay, rig.leftControllerAnchor);
+            controllerRay.enabled = !DrawHand(rightHandRay, right);
+            if (controllerRay.enabled) Draw(controllerRay, rig.rightControllerAnchor);
 
             if (OVRInput.Get(OVRInput.RawAxis1D.LIndexTrigger) > 0.1f) useLeft = true;
             else if (OVRInput.Get(OVRInput.RawAxis1D.RIndexTrigger) > 0.1f) useLeft = false;
-            Transform controller = useLeft ? rig.leftControllerAnchor : rig.rightControllerAnchor;
-            input.rayTransform = controller;
-            controllerRay.enabled = !(useLeft ? leftTracked : rightTracked);
-            if (controllerRay.enabled) Draw(controllerRay, controller);
+            input.rayTransform = useLeft ? rig.leftControllerAnchor : rig.rightControllerAnchor;
         }
 
         bool DrawHand(LineRenderer line, OVRHand hand)

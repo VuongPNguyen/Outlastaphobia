@@ -28,7 +28,7 @@ namespace Outlastaphobia.Interaction
         LevelIntro intro;
         PlayerRigRef rig;
         Vector3 peak;
-        float peakTime, trough, remaining, speed;
+        float peakTime, trough, remaining, speed, droppedUntil;
         bool dipping;
 
         bool PanelOpen => intro != null && intro.Blocking;
@@ -55,7 +55,11 @@ namespace Outlastaphobia.Interaction
             }
             var stick = GetComponent<HubPlayer>();
             if (stick != null)
+            {
                 stick.CanWalk = () => OnFoot;
+                stick.CanTurn = () => Time.time >= droppedUntil;
+                level.onFell.AddListener(() => droppedUntil = Time.time + level.fallDropSeconds + 0.1f);
+            }
         }
 
         void LateUpdate()

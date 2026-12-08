@@ -24,6 +24,14 @@ namespace Outlastaphobia.Interaction
         public Vector2 boundsMin = new Vector2(-3.6f, -9.6f);
         public Vector2 boundsMax = new Vector2(3.6f, 9.6f);
 
+        [Header("Snap turn")]
+        [Tooltip("Degrees per flick of the right stick.")]
+        public float snapAngle = 45f;
+
+        public Func<Vector2> ReadTurn = StickLocomotion.RightStick;
+        public Func<bool> TurnConnected = StickLocomotion.RightConnected;
+        public Func<bool> CanTurn = () => true;
+
         [Header("Comfort vignette")]
         [Tooltip("Edge darkening at full speed, 0..1.")]
         [Range(0f, 1f)] public float vignetteStrength = 0.75f;
@@ -44,7 +52,7 @@ namespace Outlastaphobia.Interaction
         PlayerRigRef rig;
         Vector3 velocity, lastRoot;
         float darkness;
-        bool pushing;
+        bool pushing, turnReady = true;
 
         public static float HeadYaw(Transform head, float pitchLimit)
         {
@@ -73,6 +81,8 @@ namespace Outlastaphobia.Interaction
         {
             float dt = Time.deltaTime;
             if (dt <= 0f || (desktop != null && desktop.enabled)) return;
+            int step = StickLocomotion.SnapStep(ReadTurn(), TurnConnected() && CanTurn(), ref turnReady);
+            if (step != 0) Turn(step * snapAngle);
             if (!CanWalk())
             {
                 velocity = Vector3.zero;
@@ -104,6 +114,14 @@ namespace Outlastaphobia.Interaction
             Vector3 delta = next - rig.head.position;
             delta.y = 0f;
             rig.root.position += delta;
+        }
+
+        void Turn(float angle)
+        {
+            Vector3 before = rig.root.position;
+            rig.root.RotateAround(rig.head.position, Vector3.up, angle);
+            lastRoot += rig.root.position - before;
+            Heading += angle;
         }
 
         void LateUpdate()
