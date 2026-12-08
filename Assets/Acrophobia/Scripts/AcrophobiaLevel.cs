@@ -43,6 +43,10 @@ namespace Outlastaphobia.Acrophobia
         public PlankSway plank;
         public HeightAmbience ambience;
         public GoalBeacon beacon;
+        [Tooltip("Optional. What a gust may do to the player (push to the edge, never off it).")]
+        public GustPush gustPush;
+        [Tooltip("Optional. Loose objects that fall off the edge when the plank cracks.")]
+        public FallingDebris debris;
         public BirdFlock birds;
         public ScreenFader fader;
         public HeadMessage message;
@@ -101,6 +105,9 @@ namespace Outlastaphobia.Acrophobia
         public float Progress01 { get; private set; }
 
         PlayerRigRef rig;
+
+        /// <summary>The player's head and rig root, once the level has found them.</summary>
+        public PlayerRigRef Rig => rig;
         float stateTime;
         float unsupportedTime;
         float quitHeldTime;
@@ -165,6 +172,7 @@ namespace Outlastaphobia.Acrophobia
             if (State == LevelState.Won || State == LevelState.Quit) return;
             StopAllCoroutines();
             RestoreAfterDrop();
+            if (gustPush != null) gustPush.Release();
             StartCoroutine(QuitRoutine());
         }
 
@@ -368,6 +376,7 @@ namespace Outlastaphobia.Acrophobia
                 {
                     joltBeatDone = true;
                     plank.Jolt(head);
+                    if (debris != null) debris.Drop();
                 }
             }
         }
@@ -383,6 +392,7 @@ namespace Outlastaphobia.Acrophobia
             onFell.Invoke();
 
             // A very short drop while the view goes black. No long fall: that is what makes people sick.
+            if (gustPush != null) gustPush.Release(); // the wind lets go first, so the play space ends up where it was
             rootBeforeDrop = rig.root.position;
             dropping = true;
             fader.FadeTo(1f, fallDropSeconds * 0.85f, Color.black);
@@ -432,6 +442,7 @@ namespace Outlastaphobia.Acrophobia
         {
             SetState(LevelState.Won);
             Progress01 = 1f;
+            if (gustPush != null) gustPush.Release();
             plank.SetLoad(false, 1f, rig.head.position);
             ambience.gustsEnabled = false;
             ambience.SetTargets(0.35f, 0f, 0f);

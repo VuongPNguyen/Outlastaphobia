@@ -22,22 +22,48 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _BlockTex:
+        m_Texture: {fileID: 2800000, guid: 8a70730f88038438cb923bd5dcca893b, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PaveTex:
+        m_Texture: {fileID: 2800000, guid: 1a1840e6ddc8a4a84b0849762177630a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoadTex:
+        m_Texture: {fileID: 2800000, guid: d6801995685cd44cd8204a25ec00d71c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ShadowTex:
+        m_Texture: {fileID: 2800000, guid: b1c81365af4064f7cbcd1e7777ce177e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _BlockSize: 60
     - _CarDensity: 0.55
     - _CarSpacing: 26
     - _CarSpeed: 11
+    - _Sidewalk: 3.2
     - _StreetWidth: 14
     m_Colors:
+    - _AmbientSky: {r: 0.5, g: 0.58, b: 0.72, a: 1}
     - _BlockColor: {r: 0.035, g: 0.035, b: 0.044999972, a: 1}
+    - _BlockTexInfo: {r: 16.5, g: 0.030303031, b: 0, a: 0}
+    - _GrassColor: {r: 0.3, g: 0.42, b: 0.17, a: 1}
     - _GridOffset: {r: 30, g: 40, b: 0, a: 0}
     - _HeadColor: {r: 1, g: 0.96, b: 0.85, a: 1}
     - _LampColor: {r: 1, g: 0.62, b: 0.24999997, a: 1}
-    - _SiteColor: {r: 0.11999995, g: 0.089999996, b: 0.059999965, a: 1}
+    - _LotColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+    - _PaveColor: {r: 0.74, g: 0.73, b: 0.7, a: 1}
+    - _ShadowRect: {r: -720, g: -710, b: 0.00069444446, a: 0.00069444446}
+    - _SiteColor: {r: 0.56, g: 0.47, b: 0.36, a: 1}
     - _SiteRect: {r: 0, g: 10, b: 23, a: 23}
     - _StreetColor: {r: 0.06999998, g: 0.06999998, b: 0.07999996, a: 1}
+    - _SunColor: {r: 1, g: 0.96, b: 0.88, a: 1}
+    - _SunDir: {r: 0.5504935, g: 0.74197584, b: -0.38266012, a: 0}
     - _TailColor: {r: 1, g: 0.09999997, b: 0.059999965, a: 1}
+    - _TreeColor: {r: 0.17, g: 0.3, b: 0.1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
